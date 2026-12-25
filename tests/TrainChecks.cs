@@ -29,6 +29,31 @@ internal static class TrainChecks
         variables[8]=5;
         check(Read("043004310432043300")==null,"Do not announce an invalid keypad number");
 
+        var input = new TrainInput(italian: true);
+        var spoken = new Output();
+        var mapped = new TrainKeypad(new LauncherSpeech(spoken, null), null, input);
+        var visible = new TrainWindows(digits, false, false, null, null, null);
+        check(input.Sequence(digits) == digits, "Unknown device preserves digits");
+        input.SetDevice(true);
+        mapped.Update(902, visible, 0);
+        input.Observe(true, false);
+        mapped.Update(902, visible, 200);
+        mapped.Update(902, visible with { Enter = true }, 400);
+        mapped.Update(902, visible with { Enter = true }, 450);
+        check(spoken.Lines.SequenceEqual(new[] { ("ics, bi, a, ipsilon.", true), ("Via. bi, ci, ics, vi.", false) }),
+            "Resolve the current device at entry without replaying the visible code");
+        input.Observe(false, false);
+        check(input.Sequence(digits) == "bi, ci, ics, vi.", "Idle pad keeps keyboard");
+        input.Bind(new[] { "select 0 90", "select 1 257", "cancel 0 -1" }, true);
+        check(input.Sequence(digits) == "bi, ci, Z, vi.", "Primary keyboard binding");
+        input.Observe(false, true);
+        input.Bind(new[] { "card 3", "menu 4" }, false);
+        check(input.Sequence(digits) == "ipsilon, bi, a, ics." && input.Diagram().StartsWith("Controller"),
+            "Configured Xbox buttons and legend");
+        var other = new TrainInput();
+        other.SetDevice(true);
+        check(other.Sequence(digits) == "X, B, A, Y.", "Use button labels outside Italian");
+
         var sink=new Output();
         var cues=new List<bool>();
         var keys=new TrainKeypad(new LauncherSpeech(sink,null),cues.Add);

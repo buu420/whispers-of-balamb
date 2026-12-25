@@ -13,6 +13,7 @@ internal sealed class TrainKeypad
 {
     private readonly LauncherSpeech speech;
     private readonly Action<bool> cue;
+    private readonly TrainInput input;
     private ushort room;
     private string pending;
     private long lastCode;
@@ -23,10 +24,11 @@ internal sealed class TrainKeypad
     private string red;
     private long nextBlue, nextRed;
 
-    internal TrainKeypad(LauncherSpeech speech, Action<bool> cue)
+    internal TrainKeypad(LauncherSpeech speech, Action<bool> cue, TrainInput input = null)
     {
         this.speech = speech;
         this.cue = cue;
+        this.input = input;
     }
 
     internal bool ReadingCode => pending != null;
@@ -76,7 +78,7 @@ internal sealed class TrainKeypad
             if (pending != visible.Digits)
             {
                 speech.ResetDeduplication();
-                if (speech.Speak(visible.Digits))
+                if (speech.Speak(input?.Sequence(visible.Digits) ?? visible.Digits))
                 {
                     pending = visible.Digits;
                     repeated = false;
@@ -85,7 +87,8 @@ internal sealed class TrainKeypad
             lastCode = now;
         }
         if (visible.Enter && !repeated && pending != null)
-            repeated = speech.Speak("Enter. " + pending, interrupt: false);
+            repeated = speech.Speak((input?.Italian == true ? "Via. " : "Enter. ") +
+                (input?.Sequence(pending) ?? pending), interrupt: false);
 
         if (visible.Climb != null && visible.Climb != climb)
         {

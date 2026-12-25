@@ -133,6 +133,7 @@ internal sealed class MenuSpeech
     private readonly MenuCapture capture;
     private readonly TextWindowReader windows;
     private readonly TripleTriadSpeech cards;
+    internal TrainInput TrainInput { get; } = new();
     private readonly TrainPatrolSpeech trainPatrol;
     private readonly PcSettingsSpeech pcSettings;
     private readonly AccessibilityMenu accessibility;
@@ -240,7 +241,7 @@ internal sealed class MenuSpeech
         this.capture = capture;
         windows = new TextWindowReader(memory);
         cards = new TripleTriadSpeech(memory, windows);
-        trainPatrol = new TrainPatrolSpeech(memory, windows, speech, triggerCue);
+        trainPatrol = new TrainPatrolSpeech(memory, windows, speech, triggerCue, TrainInput);
         pcSettings = new PcSettingsSpeech(memory);
         partyDetails = new PartyMenuDetails(memory, windows);
         battleAction = new BattleActionSpeech(memory, speech, windows, triggerCue);
@@ -324,6 +325,7 @@ internal sealed class MenuSpeech
             memory.Word(EngineMode, out ushort fieldMode) && fieldMode == 1 &&
             memory.Dword(FieldFlow, out uint fieldFlow) && fieldFlow == 4 &&
             memory.Byte(FieldTransition, out byte transition) && transition == 0;
+        if (trainControls || (fieldActive && field is >= 892 and <= 895)) TrainInput.Sample(now);
         if (!pcMenu)
             focus = loop switch
             {
@@ -501,7 +503,7 @@ internal sealed class MenuSpeech
                 message += ". Use Left and Right to change item pages.";
             if (announceDiagram)
             {
-                const string diagram = "Train keypad. One, Cancel. Two, Confirm. Three, Triple Triad. Four, Menu.";
+                string diagram = TrainInput.Italian ? TrainInput.Diagram() : "Train keypad. One, Cancel. Two, Confirm. Three, Triple Triad. Four, Menu.";
                 message = announceFocus ? diagram + " " + message : diagram;
             }
             speech.ResetDeduplication();

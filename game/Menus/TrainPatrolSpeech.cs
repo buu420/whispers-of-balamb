@@ -42,12 +42,12 @@ internal sealed class TrainPatrolSpeech
     private long nextSample;
     private long nextSpeech;
 
-    internal TrainPatrolSpeech(GuestMemory memory, TextWindowReader windows, LauncherSpeech speech, Action<bool> cue)
+    internal TrainPatrolSpeech(GuestMemory memory, TextWindowReader windows, LauncherSpeech speech, Action<bool> cue, TrainInput input)
     {
         this.memory = memory;
         this.windows = windows;
         this.speech = speech;
-        keypad = new TrainKeypad(speech, cue);
+        keypad = new TrainKeypad(speech, cue, input);
     }
 
     internal void Reset()
