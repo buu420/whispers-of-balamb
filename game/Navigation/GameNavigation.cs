@@ -116,7 +116,7 @@ internal sealed class GameNavigation
                     ? new AudioDescriptions(bank, audio.Descriptions, options, memory, log) : null;
                 var accessibility = panel == null ? null : new AccessibilityMenu(options, speech, panel);
                 var menus = capture == null ? null : new MenuSpeech(memory, capture, speech,
-                    audio == null ? null : audio.PlayTriggerCue, accessibility);
+                    audio == null ? null : audio.PlayTriggerCue, accessibility, audio == null ? null : audio.PlayTrainCue);
                 var run = audio == null ? null : new GameNavigation(speech, audio, log, pad);
                 var reader = new FieldReader(memory);
                 var places = new TextWindowReader(memory);

@@ -5,6 +5,7 @@ using NAudio.Wave;
 
 namespace Ff8.Accessibility.Navigation;
 
+internal enum TrainCue { Blue, Red, Return }
 internal enum CueKind { Beacon, Exit, Person, Object, Trigger, Machine }
 
 internal sealed class FieldCueAudio : IWaveProvider, IDisposable
@@ -15,6 +16,7 @@ internal sealed class FieldCueAudio : IWaveProvider, IDisposable
     private static readonly short[][] MachineSounds = BuildMachineSounds();
     private static readonly short[] TriggerApproaching = TriggerTone(540);
     private static readonly short[] TriggerReady = TriggerTone(1080);
+    private static readonly short[] TrainReturn = DoublePulse();
     private readonly object sync = new();
     private readonly DirectionalBank beacon;
     private readonly DirectionalBank person;
@@ -143,6 +145,36 @@ internal sealed class FieldCueAudio : IWaveProvider, IDisposable
             voices.RemoveAll(voice => voice.Id == TriggerVoice);
             if (audio.Values.Notifications > 0)
                 voices.Add(new Voice(TriggerVoice, tone, 0, tone.Length / 2, 1) { Kind = CueKind.Trigger });
+        }
+    }
+
+    private static short[] DoublePulse()
+    {
+        short[] pulse = TriggerTone(810);
+        int gap = SampleRate * 65 / 1000 * 2;
+        var pcm = new short[pulse.Length * 2 + gap];
+        pulse.CopyTo(pcm, 0);
+        pulse.CopyTo(pcm, pulse.Length + gap);
+        return pcm;
+    }
+
+    internal static short[] TrainTone(TrainCue cue) => cue switch
+    {
+        TrainCue.Blue => TriggerApproaching,
+        TrainCue.Red => TriggerReady,
+        _ => TrainReturn
+    };
+
+    internal void PlayTrainCue(TrainCue cue)
+    {
+        // Separate voices so simultaneous lookout calls cannot cut each other off.
+        int id = TriggerVoice + 1 + (int)cue;
+        short[] pcm = TrainTone(cue);
+        lock (sync)
+        {
+            voices.RemoveAll(voice => voice.Id == id);
+            if (audio.Values.Notifications > 0)
+                voices.Add(new Voice(id, pcm, 0, pcm.Length / 2, 1) { Kind = CueKind.Trigger });
         }
     }
 

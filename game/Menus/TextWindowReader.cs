@@ -197,12 +197,14 @@ internal sealed class TextWindowReader
         // ReadSlot verifies the page and its numeric substitutions twice.
         // Both buffers belong to that read only, before we inspect slot 5.
         string digits = ReadVisible(loop, 4, true) != null ? TrainKeypad.Decode(encoded, numbers) : null;
-        bool prompt = ReadVisible(loop, 5, true) != null;
+        string feedback = ReadVisible(loop, 5, true)?.Text;
+        bool prompt = feedback != null;
         bool enter = prompt && encoded[0] == 6 && encoded[1] == 0x22;
         string climb = field == 896 ? null : ReadVisible(loop, 3, true)?.Text;
         string blue = field == 902 ? ReadVisible(loop, 6, true)?.Text : null;
         string red = field == 902 ? ReadVisible(loop, 7, true)?.Text : null;
-        return new TrainWindows(digits, enter, prompt && !enter, climb, blue, red);
+        return new TrainWindows(digits, enter, prompt && !enter, climb, blue, red,
+            field != 896 && !enter ? feedback : null);
     }
 
     internal static bool HandledTrainWindow(MenuFocus? focus, TrainWindows train, bool reading)
@@ -212,7 +214,7 @@ internal sealed class TextWindowReader
         {
             Windows + 3 * WindowSize => train.Climb != null,
             Windows + 4 * WindowSize => train.Digits != null,
-            Windows + 5 * WindowSize => train.Enter && reading,
+            Windows + 5 * WindowSize => train.Feedback != null || (train.Enter && reading),
             Windows + 6 * WindowSize => train.Blue != null,
             Windows + 7 * WindowSize => train.Red != null,
             _ => false

@@ -26,38 +26,33 @@ internal sealed class TrainPatrolSpeech
 
     private readonly GuestMemory memory;
     private readonly TextWindowReader windows;
-    private readonly LauncherSpeech speech;
     private readonly TrainKeypad keypad;
     private ushort room;
-    private bool looking;
+    private readonly TrainGuardCues signals;
+    internal bool Monitoring { get; private set; }
     internal bool ReadingCode => keypad.ReadingCode;
     internal bool QueueSpeech { get; private set; }
+    internal bool DeferCountdown(long now) => keypad.DeferCountdown(now);
     private readonly byte[] camera = new byte[40];
     private readonly byte[] guards = new byte[ActorSize + 0xba];
-    private Sighting? lastBlue;
-    private Sighting? lastRed;
-    private string candidate;
-    private string spoken;
-    private long stableSince;
     private long nextSample;
-    private long nextSpeech;
+    private bool looking;
 
-    internal TrainPatrolSpeech(GuestMemory memory, TextWindowReader windows, LauncherSpeech speech, Action<bool> cue)
+    internal TrainPatrolSpeech(GuestMemory memory, TextWindowReader windows, LauncherSpeech speech, Action<TrainCue> cue)
     {
         this.memory = memory;
         this.windows = windows;
-        this.speech = speech;
-        keypad = new TrainKeypad(speech, cue);
+        signals = new TrainGuardCues(cue);
+        keypad = new TrainKeypad(speech);
     }
 
     internal void Reset()
     {
         keypad.Reset();
         room = 0;
-        looking = false;
-        lastBlue = lastRed = null;
-        candidate = spoken = null;
-        stableSince = nextSample = nextSpeech = 0;
+        Monitoring = QueueSpeech = looking = false;
+        nextSample = 0;
+        signals.Reset();
     }
 
     internal bool Update(uint loop, ushort field, long now, Func<bool> hasFocus, MenuFocus? focus, bool timerVisible)
@@ -76,25 +71,27 @@ internal sealed class TrainPatrolSpeech
             Reset();
             return false;
         }
-        // Slot 3 opens during the last instructions. Wait for the HUD
-        // countdown so the final line of dialogue cannot cancel the hint.
         keypad.Update(field, timerVisible ? visible : visible with { Climb = null }, now);
-        QueueSpeech = ReadingCode || (field != 896 && visible.Result);
-        if (timerVisible && field != 896 && (visible.Climb != null || ReadingCode || visible.Enter))
-            Sample(field, now, hasFocus);
+        QueueSpeech = ReadingCode || (field != 896 && (visible.Result || visible.Enter));
+        Monitoring = timerVisible && field != 896;
+        if (Monitoring)
+        {
+            signals.Lookouts(now, visible.Blue != null, visible.Red != null);
+            Sample(field, now, hasFocus, visible.Climb != null && !QueueSpeech);
+        }
         else
         {
-            lastBlue = lastRed = null;
-            candidate = spoken = null;
+            signals.Reset();
             looking = false;
+            nextSample = 0;
         }
         return TextWindowReader.HandledTrainWindow(focus, visible, ReadingCode);
     }
 
-    private void Sample(ushort field, long now, Func<bool> hasFocus)
+    private void Sample(ushort field, long now, Func<bool> hasFocus, bool climbPrompt)
     {
         if (now < nextSample) return;
-        nextSample = now + 55;
+        nextSample = now + 20;
 
         bool left = field == 902;
         int control = left ? 4 : 8;
@@ -106,54 +103,31 @@ internal sealed class TrainPatrolSpeech
             !memory.Read(address + (uint)(firstActor * ActorSize + 0x160), guards, guards.Length) ||
             !memory.Word(CurrentField, out ushort current) || current != field || !hasFocus())
         {
-            lastBlue = lastRed = null;
-            candidate = null;
+            signals.LoseView();
             return;
         }
 
         Sighting? blue = ReadGuard(0, firstActor, left ? 43 : 27, view, scroll, pan, left);
         Sighting? red = ReadGuard(ActorSize, firstActor + 1, left ? 49 : 33, view, scroll, pan, left);
         bool inspecting = IsLooking(control) && Math.Abs(scroll - pan) <= 8;
-        if (looking != inspecting) candidate = spoken = null;
+        if (looking != inspecting) signals.LoseView();
         looking = inspecting;
         bool overlap = blue is Sighting b && red is Sighting r && Math.Abs(b.ScreenX - r.ScreenX) < 10;
-        if (!overlap)
+        if (overlap)
         {
-            if (Approaching(blue, lastBlue, left)) keypad.Warn(false, null, now);
-            if (Approaching(red, lastRed, left)) keypad.Warn(true, null, now);
-        }
-        string blueSpeech = Describe("Blue guard", blue, lastBlue, left);
-        string redSpeech = Describe("Red guard", red, lastRed, left);
-        lastBlue = blue;
-        lastRed = red;
-
-        // Describe an empty view only when the player has actually panned.
-        if (!inspecting) return;
-        string label = overlap
-            ? "Guard in view."
-            : blueSpeech == null && redSpeech == null ? "No guards in view."
-            : blueSpeech == null ? redSpeech : redSpeech == null ? blueSpeech : blueSpeech + " " + redSpeech;
-        if (label != candidate)
-        {
-            candidate = label;
-            stableSince = now;
+            signals.LoseView();
             return;
         }
 
-        long duration = blue == null && red == null ? 700 : 55;
-        if (label != spoken && now - stableSince >= duration && now >= nextSpeech && hasFocus())
-        {
-            speech.ResetDeduplication();
-            if (speech.Speak(label, interrupt: false)) spoken = label;
-            nextSpeech = now + 1200;
-        }
+        // The second escort faces the other way. Only measure movement
+        // between sightings through glass, never from a hidden position.
+        double sign = left ? 1 : -1;
+        // On detection the game also sweeps the guards back into
+        // place. Never treat that reset as a turn on the roof.
+        signals.Observe(now, sign * blue?.TrackY, sign * red?.TrackY, inspecting && climbPrompt);
     }
 
     private bool IsLooking(int control) => memory.Word(HeldFieldControls, out ushort held) && (held & control) != 0;
-
-    private static bool Approaching(Sighting? current, Sighting? previous, bool left) =>
-        current is Sighting c && previous is Sighting p && Math.Abs(c.TrackY - p.TrackY) >= 8 &&
-        (c.TrackY > p.TrackY) == left;
 
     private Sighting? ReadGuard(int offset, int model, int script, FieldCamera view, short scroll, short pan, bool left)
     {
@@ -172,12 +146,126 @@ internal sealed class TrainPatrolSpeech
         return null;
     }
 
-    private static string Describe(string name, Sighting? sighting, Sighting? previous, bool left)
+    private readonly record struct Sighting(double TrackY, double ScreenX);
+}
+
+// A warning may come from a lookout, a visible approach, or both. Only
+// the visible motion of each guard can establish that both are heading back.
+internal sealed class TrainGuardCues
+{
+    private readonly Action<TrainCue> play;
+    private readonly Track blue = new();
+    private readonly Track red = new();
+    private bool returned;
+
+    internal TrainGuardCues(Action<TrainCue> play) => this.play = play;
+
+    internal void Reset()
     {
-        if (sighting is not Sighting current) return null;
-        if (previous is not Sighting prior || Math.Abs(current.TrackY - prior.TrackY) < 8) return name + " in view.";
-        return (current.TrackY > prior.TrackY) == left ? name + " approaching." : name + " moving away.";
+        blue.Reset();
+        red.Reset();
+        returned = false;
     }
 
-    private readonly record struct Sighting(double TrackY, double ScreenX);
+    internal void LoseView()
+    {
+        blue.LoseView();
+        red.LoseView();
+    }
+
+    internal void Lookouts(long now, bool blueWarning, bool redWarning)
+    {
+        if (blue.Warning(now, blueWarning)) Approach(blue, TrainCue.Blue);
+        if (red.Warning(now, redWarning)) Approach(red, TrainCue.Red);
+    }
+
+    internal void Observe(long now, double? bluePosition, double? redPosition, bool watchingFromRoof)
+    {
+        if (blue.Incoming(now, bluePosition)) Approach(blue, TrainCue.Blue);
+        if (red.Incoming(now, redPosition)) Approach(red, TrainCue.Red);
+        if (!watchingFromRoof)
+        {
+            blue.ForgetDeparture();
+            red.ForgetDeparture();
+            return;
+        }
+        if (returned || !blue.Departing(now) || !red.Departing(now)) return;
+        returned = true;
+        play?.Invoke(TrainCue.Return);
+    }
+
+    private void Approach(Track track, TrainCue tone)
+    {
+        returned = false;
+        if (track.Warned) return;
+        track.Warned = true;
+        play?.Invoke(tone);
+    }
+
+    private sealed class Track
+    {
+        private double? position;
+        private long sampled;
+        private long? lastApproach;
+        private long? departure;
+        private bool warning;
+        internal bool Warned;
+
+        internal void Reset()
+        {
+            LoseView();
+            lastApproach = null;
+            warning = Warned = false;
+        }
+
+        internal void LoseView()
+        {
+            position = null;
+            departure = null;
+        }
+
+        internal bool Warning(long now, bool visible)
+        {
+            bool rising = visible && !warning;
+            warning = visible;
+            return rising && Approach(now);
+        }
+
+        // The player may have looked away for the entire return trip.
+        // A new warning after a long gap must still sound. A brief loss of
+        // sight alone is never a reason to emit a cue.
+        private bool Approach(long now)
+        {
+            if (lastApproach.HasValue && now - lastApproach.Value > 12000) Warned = false;
+            lastApproach = now;
+            departure = null;
+            return true;
+        }
+
+        // Staggered turns can be separated by window pillars. A return
+        // needs two recent, independently witnessed outward movements.
+        internal void ForgetDeparture() => departure = null;
+        internal bool Departing(long now) => departure.HasValue && now - departure.Value <= 2500;
+
+        internal bool Incoming(long now, double? current)
+        {
+            if (current == null) return false;
+            if (!position.HasValue || now - sampled > 300)
+            {
+                position = current;
+                sampled = now;
+                return false;
+            }
+            // Individual steps can be only 5 or 7 units at the faster
+            // polling rate. Accumulate small steps over a short interval.
+            double delta = current.Value - position.Value;
+            if (Math.Abs(delta) < 8) return false;
+            position = current;
+            sampled = now;
+            if (delta > 0) return Approach(now);
+            departure = now;
+            Warned = false;
+            return false;
+        }
+    }
 }

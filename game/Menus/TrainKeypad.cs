@@ -7,29 +7,23 @@ namespace Ff8.Accessibility.Menus;
 // The four AMES windows can overlap. Focus alone cannot tell which prompts
 // have appeared. Only remember digits from a complete, visible Rinoa page.
 internal readonly record struct TrainWindows(string Digits, bool Enter, bool Result,
-    string Climb, string Blue, string Red);
+    string Climb, string Blue, string Red, string Feedback = null);
 
 internal sealed class TrainKeypad
 {
     private readonly LauncherSpeech speech;
-    private readonly Action<bool> cue;
     private ushort room;
     private string pending;
     private long lastCode;
+    private long quietUntil;
     private bool repeated;
-    private bool explained;
     private string climb;
-    private string blue;
-    private string red;
-    private long nextBlue, nextRed;
+    private string feedback;
 
-    internal TrainKeypad(LauncherSpeech speech, Action<bool> cue)
-    {
-        this.speech = speech;
-        this.cue = cue;
-    }
+    internal TrainKeypad(LauncherSpeech speech) => this.speech = speech;
 
     internal bool ReadingCode => pending != null;
+    internal bool DeferCountdown(long now) => now < quietUntil;
 
     internal static string Decode(ReadOnlySpan<byte> page, ReadOnlySpan<byte> numbers)
     {
@@ -55,9 +49,9 @@ internal sealed class TrainKeypad
     internal void Reset()
     {
         room = 0;
-        pending = climb = blue = red = null;
-        nextBlue = nextRed = lastCode = 0;
-        repeated = explained = false;
+        pending = climb = feedback = null;
+        quietUntil = lastCode = 0;
+        repeated = false;
     }
 
     internal void Update(ushort field, TrainWindows visible, long now)
@@ -87,35 +81,23 @@ internal sealed class TrainKeypad
         if (visible.Enter && !repeated && pending != null)
             repeated = speech.Speak("Enter. " + pending, interrupt: false);
 
-        if (visible.Climb != null && visible.Climb != climb)
-        {
-            speech.ResetDeduplication();
-            string hint = field == 902 ? "Hold L1 or LB to look left." : "Hold R1 or RB to look right.";
-            string text = explained ? visible.Climb :
-                visible.Climb + ". " + hint + " Low tone, blue guard. High tone, red guard.";
-            if (speech.Speak(text, interrupt: false)) explained = true;
-        }
-        climb = visible.Climb;
-        if (visible.Blue != null && visible.Blue != blue) Warn(false, visible.Blue, now);
-        if (visible.Red != null && visible.Red != red) Warn(true, visible.Red, now);
-        blue = visible.Blue;
-        red = visible.Red;
-    }
+        // The entry panel can close a few frames before the result
+        // appears. Do not queue a countdown between those two windows.
+        if (ReadingCode || visible.Enter || visible.Result) quietUntil = now + 1000;
 
-    // The tone can start immediately even with all four digits still in the
-    // speech queue. Coalesce the actor sighting and the matching lookout call.
-    internal void Warn(bool isRed, string message, long now)
-    {
-        ref long next = ref (isRed ? ref nextRed : ref nextBlue);
-        if (now >= next)
-        {
-            cue?.Invoke(isRed);
-            next = now + 3500;
-        }
-        if (message != null)
+        // Read the result even when a lookout owns the focused window.
+        // Never put a patrol description or a party warning in this queue.
+        if (visible.Feedback != null && visible.Feedback != feedback)
         {
             speech.ResetDeduplication();
-            speech.Speak(message, interrupt: false);
+            speech.Speak(visible.Feedback, interrupt: false);
         }
+        feedback = visible.Feedback;
+        if (visible.Climb != null && visible.Climb != climb && !ReadingCode && !visible.Result && !visible.Enter)
+        {
+            speech.ResetDeduplication();
+            speech.Speak(visible.Climb, interrupt: false);
+        }
+        climb = ReadingCode || visible.Result || visible.Enter ? null : visible.Climb;
     }
 }

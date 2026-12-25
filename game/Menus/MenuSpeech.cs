@@ -229,18 +229,18 @@ internal sealed class MenuSpeech
     private string spokenScanIntroduction;
     private long scanRetryAfter;
 
-    internal bool NeedsFastPolling => trainPatrol.ReadingCode || accessibility?.Available == true || gunblade.Pending || battleAction.NeedsFastPolling || rubyDuelFastPolling || flyingDuelFastPolling ||
+    internal bool NeedsFastPolling => trainPatrol.Monitoring || trainPatrol.ReadingCode || accessibility?.Available == true || gunblade.Pending || battleAction.NeedsFastPolling || rubyDuelFastPolling || flyingDuelFastPolling ||
         tradeFastPolling || readingRagnarokCaptions;
 
     internal MenuSpeech(GuestMemory memory, MenuCapture capture, LauncherSpeech speech, Action<bool> triggerCue = null,
-        AccessibilityMenu accessibility = null)
+        AccessibilityMenu accessibility = null, Action<TrainCue> trainCue = null)
     {
         this.accessibility = accessibility;
         this.memory = memory;
         this.capture = capture;
         windows = new TextWindowReader(memory);
         cards = new TripleTriadSpeech(memory, windows);
-        trainPatrol = new TrainPatrolSpeech(memory, windows, speech, triggerCue);
+        trainPatrol = new TrainPatrolSpeech(memory, windows, speech, trainCue);
         pcSettings = new PcSettingsSpeech(memory);
         partyDetails = new PartyMenuDetails(memory, windows);
         battleAction = new BattleActionSpeech(memory, speech, windows, triggerCue);
@@ -361,7 +361,7 @@ internal sealed class MenuSpeech
         bool trainDiagram = trainControls && !trainTimer && windows.TrainDiagramVisible(loop);
         if (!trainDiagram) trainDiagramSpoken = false;
         bool trainHandled = trainPatrol.Update(loop, trainControls ? field : (ushort)0, now, hasFocus, focus, trainTimer);
-        UpdateCountdown(loop, pcMenu, now, hasFocus);
+        if (!trainTimer || !trainPatrol.DeferCountdown(now)) UpdateCountdown(loop, pcMenu, now, hasFocus);
         if (trainHandled)
         {
             ClearMenuFocus();
@@ -501,7 +501,12 @@ internal sealed class MenuSpeech
                 message += ". Use Left and Right to change item pages.";
             if (announceDiagram)
             {
-                const string diagram = "Train keypad. One, Cancel. Two, Confirm. Three, Triple Triad. Four, Menu.";
+                string diagram = "Train keypad. One, Cancel. Two, Confirm. Three, Triple Triad. Four, Menu.";
+                if (field is 902 or 903)
+                {
+                    diagram += field == 902 ? " Hold L1 or LB to look left." : " Hold R1 or RB to look right.";
+                    diagram += " Low tone, blue guard. High tone, red guard. Double pulse, both guards moving away.";
+                }
                 message = announceFocus ? diagram + " " + message : diagram;
             }
             speech.ResetDeduplication();
