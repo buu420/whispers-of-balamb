@@ -91,15 +91,17 @@ internal sealed partial class FieldReader
         foreach (FieldTarget target in targets)
         {
             if (target.Kind == CueKind.Exit || target.StoryOnly || target.Label == "Save point") continue;
-            if (draw)
+            if (draw && target.Label != "Draw point") continue;
+            if (target.InteractionActor != owner)
             {
-                // A marker's walking stance can be offset from its actual particle origin.
+                // The darkroom matches the Confirm actor directly. A particle
+                // marker instead matches by origin, which can differ from its walking stance.
+                if (!draw) continue;
                 int slot = target.Id - 200;
-                if ((uint)slot >= markerStates.Length || target.Label != "Draw point" ||
-                    markerStates[slot] != 1 || Position(markers, slot * 24).Distance(ActorPosition(offset)) >= 2)
+                if ((uint)slot >= markerStates.Length || markerStates[slot] != 1 ||
+                    Position(markers, slot * 24).Distance(ActorPosition(offset)) >= 2)
                     continue;
             }
-            else if (target.InteractionActor != owner) continue;
             target.CanConfirm = true;
         }
     }

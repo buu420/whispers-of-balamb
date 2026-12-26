@@ -16,6 +16,7 @@ internal static class StoryNavigation
         (104, 81, 205) => "Board the Timber train",
         (264, 115, 205) => "Approach Zell",
         (717, 170, 224) => "Approach the piano",
+        (926, 108, 270) => "Stairs to the outdoor TV",
         (330, 69, 81) => "Scout behind the cars",
         (139, 112, 16 or 17 or 19) => "Continue along the hallway",
         (159, 81, >= 16 and <= 30) => "Meet Quistis at the gate",
@@ -208,6 +209,39 @@ internal static class StoryNavigation
                 step = frame.TrainStep is 112 or 154 ? Through(892) : Find("Aisle beside the table");
                 break;
             case (893, 265): step = frame.TrainStep == 170 ? Find("Rinoa") : null; break;
+            // The briefing sets W528 to 174 after party selection. Only
+            // Watts in the front car has the dialogue to leave the train.
+            case (893 or 894, 270): step = frame.TrainStep == 174 ? Through(892) : null; break;
+            case (895, 270): step = frame.TrainStep == 174 ? Through(894) : null; break;
+            case (892, 270): step = frame.TrainStep == 174 ? Find("Watts") : null; break;
+            // The upstairs residence has a scripted connection to the
+            // alley, but it cannot take the party there before the broadcast.
+            // Use only the forward exit that's actually present in each room.
+            case (899 or 900, 270): step = Through(916); break;
+            case (901, 270): step = Through(900); break;
+            case (916, 270): step = Through(917); break;
+            case (917 or 919, 270): step = Through(918); break;
+            case (918 or 908 or 910, 270): step = Through(920); break;
+            case (904 or 907, 270): step = Through(908); break;
+            case (911, 270): step = Through(910); break;
+            case (909 or 924, 270): step = Through(923); break;
+            case (920 or 923, 270): step = Through(921); break;
+            case (921, 270): step = Through(922); break;
+            case (922, 270): step = Through(912); break;
+            case (912, 270):
+                // Both the card and the drink branch set W528 to 184.
+                // Until then the back door is listed but physically blocked.
+                step = frame.TrainStep switch
+                {
+                    182 => frame.Targets.Find(t => t.Kind == CueKind.Person && t.Script == 74 && t.Label == "Drifter"),
+                    184 => Through(897),
+                    _ => null
+                };
+                break;
+            case (897, 270): step = Through(898); break;
+            case (898, 270): step = Through(926); break;
+            case (926, 270): step = Trigger(108); break;
+            case (927, 280): step = Through(913); break;
             case (930, 255):
                 step = WalkUp("Rinoa", 15, "Approach Rinoa") ?? Find("Next train car");
                 break;
@@ -281,7 +315,7 @@ internal static class StoryNavigation
             65 => 315, 70 => 342, 75 => 344, >= 80 and <= 83 => 330, 84 => 332, 92 => 322,
             95 => 323, 100 or 105 => 307, 110 => 309, 122 or 125 => 340,
             216 => 817, 217 => 820, 218 => 821, 220 => 757, 222 => 736,
-            223 or 226 => 717, 224 => 719, 235 => 895, 245 => 893, 270 => 926,
+            223 or 226 => 717, 224 => 719, 235 => 895, 245 => 893,
             285 => 924, 320 => 679, 321 => 702, 322 => 691, 323 => 685, 324 => 679, 328 => 677,
             330 => 712, 333 => 713, 348 => 753, 350 => 761, 353 => 726, 354 => 724,
             356 => 722, 357 => 726, 358 => 761, 359 => 716, 360 => 743, 361 => 728,

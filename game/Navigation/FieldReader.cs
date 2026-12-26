@@ -254,7 +254,7 @@ internal sealed partial class FieldReader
     private readonly byte[] markers = new byte[24 * 8];
     private readonly byte[] markerStates = new byte[8];
     private readonly byte[] lineState = new byte[30];
-    private readonly byte[] lineScript = new byte[76];
+    private readonly byte[] lineScript = new byte[25 * 4];
 
     private Walkmesh currentMesh;
     private uint meshAddress;
@@ -397,7 +397,7 @@ internal sealed partial class FieldReader
                 break;
             }
         }
-        AddMarkers(field, locks, reachable, targets);
+        if (field != 907) AddMarkers(field, locks, reachable, targets);
         if (memory.Byte(MapJumpOff, out byte stopped) && stopped == 0)
             AddExits(field, count, player, locks, reachable, obstacles, targets, stage);
         AddScriptedTargets(field, count, player.Position, view, locks, reachable, targets);
@@ -443,7 +443,7 @@ internal sealed partial class FieldReader
             TicketBought = field == 127 && stage == 205 && memory.Byte(StoryProgress + (661 - 256), out byte ticket)
                 ? (ticket & 32) != 0 : null,
             ContactMet = field == 919 && stage == 235 ? StationContact(count) : null,
-            TrainStep = field is >= 892 and <= 895 && memory.Word(FieldSequenceProgress, out ushort trainStep)
+            TrainStep = field is >= 892 and <= 895 or 912 && memory.Word(FieldSequenceProgress, out ushort trainStep)
                 ? trainStep : -1,
             TrainCrossed = field is 902 or 903 && CrossedEscortLine(field),
             JuliaStep = field == 738 && stage == 228 && memory.Byte(StoryProgress + (1025 - 256), out byte julia)
@@ -647,13 +647,16 @@ internal sealed partial class FieldReader
             if (index == playerIndex) continue;
             if (!ModelShown(offset))
             {
-                // The hidden draw point still has a collision body on the route to Elevator 1.
-                if (field == 371 && Word(actors, offset + 0x178) == 81 && Short(actors, offset + 0x218) == 6 &&
-                    actors[offset + 0x24C] == 0)
+                if (field == 907)
+                    AddDarkroomPoint(index, offset, playerRadius, locks, reachable, targets);
+                // Even without a visible model, a solid actor can block
+                // the route to Elevator 1 or to the stairs behind the pub.
+                if (field is 371 or 897 && actors[offset + 0x24C] == 0)
                 {
                     FieldPoint position = ActorPosition(offset);
-                    int radius = (playerRadius + Word(actors, offset + 0x1F6)) / 2;
-                    if (radius is > 0 and <= 1024 && position.Distance(new FieldPoint(-971, -3007, 0)) < 16)
+                    int radius = HiddenObstacleRadius(field, Word(actors, offset + 0x178),
+                        Short(actors, offset + 0x218), position, playerRadius + Word(actors, offset + 0x1F6));
+                    if (radius > 0)
                         obstacles.Add(new FieldObstacle(100 + index, position, radius));
                 }
                 continue;
@@ -1472,6 +1475,46 @@ internal sealed partial class FieldReader
             _ => (null, 0)
         };
 
+    internal static int HiddenObstacleRadius(int field, int script, int model, FieldPoint position, int combined)
+    {
+        // Allow both push radii on the approach from the north wall.
+        int radius = (field, script, model) switch
+        {
+            (371, 81, 6) when position.Distance(new FieldPoint(-971, -3007, 0)) < 16 => combined / 2,
+            (897, 80, 13) when position.Distance(new FieldPoint(-455, 474, 0)) < 2 => combined,
+            _ => 0
+        };
+        return radius is > 0 and <= 1024 ? radius : 0;
+    }
+
+    // timania4 script 28 hides the model and disables particles, but
+    // leaves Confirm enabled. Script 30 invokes DRAWPOINT 14. The field
+    // handler indexes its packed stock flags from zero (00522770/0052D150).
+    internal static bool DarkroomPointActive(int script, int model, int flags, int disabled,
+        FieldPoint where, int stock) =>
+        script == 28 && model == 7 && (flags & 12) == 8 && disabled == 0 &&
+        where.Distance(new FieldPoint(56, -501, 0)) < 2 && (stock & 8) == 0;
+
+    private void AddDarkroomPoint(int index, int offset, int playerRadius, byte[] locks,
+        ISet<int> reachable, List<FieldTarget> targets)
+    {
+        ushort script = Word(actors, offset + 0x178);
+        if (script != 28) return;
+        FieldPoint where = ActorPosition(offset);
+        const int drawIndex = 14 - 1;
+        const uint stockByte = StoryProgress - 256 + 0x74 + drawIndex / 4;
+        if (!memory.Byte(stockByte, out byte stock) ||
+            !DarkroomPointActive(script, Short(actors, offset + 0x218), actors[offset + 0x160],
+                actors[offset + 0x24B], where, stock) ||
+            !HasConfirmScript(script, out bool draw) || !draw) return;
+        int reach = playerRadius + Word(actors, offset + 0x1F8);
+        if (reach is <= 0 or > 1024 ||
+            !currentMesh.TryLocate(where, locks, reachable, out MeshLocation point, 48) ||
+            point.Position.Distance(where) >= reach) return;
+        targets.Add(new FieldTarget(100 + index, "Draw point", CueKind.Object, point, Math.Min(32, reach / 3.0))
+            { Script = script, ActorModel = 7 });
+    }
+
     private void AddMarkers(ushort field, byte[] locks, ISet<int> reachable, List<FieldTarget> targets)
     {
         // The draw-point renderer uses eight particles with a shared origin.
@@ -2048,6 +2091,8 @@ internal sealed partial class FieldReader
                 waypoints = GardenHallStairWaypoints(player.Position, throughHall: true);
             else if ((field, destination) == (717, 736))
                 waypoints = HotelBarTurn(player.Position);
+            else if ((field, destination, stage) == (893, 892, 270))
+                waypoints = FrontCarTurn(player.Position);
             var exit = new FieldTarget(shared == -1 ? 300 + index : shared, label, CueKind.Exit, approach, 6,
                 waypoints: waypoints, gateA: a, gateB: b) { Destination = destination, CuePoint = visibleApproach };
             if (previous >= 0) targets[previous] = exit;
@@ -2070,6 +2115,12 @@ internal sealed partial class FieldReader
     internal static FieldPoint[] HotelBarTurn(FieldPoint player) =>
         player.X >= 412 && player.Y < -910 && player.Z < 60
             ? new[] { new FieldPoint(513, -850, 0) } : null;
+
+    // Just after party selection, the new followers are still solid in
+    // the narrow aisle by the table. Step right before turning to the door.
+    internal static FieldPoint[] FrontCarTurn(FieldPoint player) =>
+        player.X is >= -180 and < -55 && player.Y is >= -430 and <= -310
+            ? new[] { new FieldPoint(-19, -377, 0) } : null;
 
     private static FieldPoint[] DeepSeaReturnWaypoints(int field, FieldPoint player)
     {
@@ -2904,12 +2955,21 @@ internal sealed partial class FieldReader
     private bool TryReadScriptedExit(ushort field, uint entries, uint code, ushort entityEntry, out ushort destination)
     {
         destination = 0;
-        // The field VM runs entry + 5 when the player crosses an active line.
-        uint entry = entries + (entityEntry + 5u) * 2;
+        // Ordinary crossings use entry + 5. The studio movie runs on
+        // touch (+4) instead, before the player can cross the line.
+        bool studio = field == 927 && entityEntry == 55;
+        uint entry = entries + (entityEntry + (studio ? 4u : 5u)) * 2;
         if (entry + 4 > code || !memory.Read(entry, lineScript, 4)) return false;
         int start = Word(lineScript, 0) & 0x7fff;
         int end = Word(lineScript, 2) & 0x7fff;
         int length = end - start;
+        // On the Timber catwalk, touching active line 55 starts a movie
+        // before the unconditional MAPJUMP3 to the studio. Don't treat
+        // a jump embedded in any other long scene as a walkable door.
+        if (studio)
+            return length == 25 && memory.Read(code + (uint)start * 4, lineScript, length * 4) &&
+                BitConverter.ToUInt32(lineScript, 0) == 0x0500003B &&
+                TryReadLiteralJump(17, 6, out destination) && destination == 913;
         if (length is not (5 or 7 or 8 or 19) || !memory.Read(code + (uint)start * 4, lineScript, length * 4) ||
             lineScript[3] != 5 || lineScript[length * 4 - 1] != 6)
             return false;

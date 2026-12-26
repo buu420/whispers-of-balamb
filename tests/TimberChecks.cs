@@ -134,6 +134,71 @@ internal static class TimberChecks
         foreach (int roof in new[] {930,931,932,902,903})
             check(Next(Room(roof,255,crossing))==crossing && Next(Room(roof,255))==null,
                 $"Offer only the active next car crossing in roof field {roof}");
+        var departureCar=Room(892,270,Person("Rinoa",54),watts,briefing);
+        check(Next(departureCar)==null,"Do not guess the departure state from the car alone");
+        departureCar.TrainStep=174;
+        check(Next(departureCar)==watts,"Watts handles departure after party selection");
+        foreach(var field in new[]{893,894,895})
+        {
+            var exit=Exit(field==895?894:892);
+            var back=Room(field,270,Person("Zone",87),Person("Selphie",57),exit);
+            back.TrainStep=174;
+            check(Next(back)==exit,"Leave car "+field+" for Watts");
+        }
+        foreach(var (field,dest) in new (int,int)[] {
+            (899,916),(900,916),(901,900),(916,917),(917,918),(918,920),(919,918),
+            (904,908),(907,908),(908,920),(910,920),(911,910),(909,923),(924,923),
+            (920,921),(923,921),(921,922),(922,912),(897,898),(898,926)})
+        {
+            var door=Exit(dest);
+            var wrong=Exit(field==920?910:field==910?911:field==911?897:999);
+            var town=Room(field,270,wrong,Person("Man by Timber Maniacs",99),door);
+            check(Next(town)==door && Next(Room(field,270,wrong))==null,
+                $"Only the available forward route to the TV station from {field}");
+        }
+        var drunk=Person("Drifter",74);
+        var alley=Exit(897);
+        var pub=Room(912,270,alley,Person("Pub owner",60),drunk);
+        check(Next(pub)==null,"Unknown pub sequence never assumes the alley is open");
+        pub.TrainStep=182;
+        check(Next(pub)==drunk,"Guide to the Drifter while the listed door is blocked");
+        pub.Targets.Remove(drunk);
+        check(Next(pub)==null,"Do not substitute another patron for the Drifter");
+        pub.Targets.Add(drunk);
+        pub.TrainStep=184;
+        check(Next(pub)==alley,"Switch immediately to the alley after either solution");
+        var stairs=new FieldTarget(500,"Stairs to the outdoor TV",CueKind.Exit,pos,8)
+            { StoryOnly=true,Script=108 };
+        var tv=Room(926,270,Exit(898),Exit(927),stairs);
+        check(Next(tv)==stairs && Next(Room(926,270,Exit(927)))==null &&
+            GameNavigation.Browse(tv,0).All(t=>t!=stairs),"Use the active broadcast trigger, not the locked station door");
+        var studio=Exit(913);
+        check(Next(Room(927,280,Exit(926),studio))==studio,"Enter the studio after the broadcast");
+        var side=FieldReader.FrontCarTurn(new FieldPoint(-111,-377,0));
+        check(side?.Length==1 && side[0].X==-19 && side[0].Y==-377 &&
+            FieldReader.FrontCarTurn(side[0])==null && FieldReader.FrontCarTurn(new FieldPoint(-80,-720,0))==null,
+            "After party selection leave the tight aisle to the right without pulling the player back");
+        var post=new FieldPoint(-455,474,0);
+        int clearance=FieldReader.HiddenObstacleRadius(897,80,13,post,96);
+        var wall=new FieldObstacle(108,post,clearance);
+        check(clearance==96 && wall.Blocks(new FieldPoint(-174,419,0),new FieldPoint(-600,419,0)) &&
+            !wall.Blocks(new FieldPoint(-174,44,0),new FieldPoint(-600,44,0)),
+            "Route around the active collision at the alley wall without blocking the lower path");
+        check(FieldReader.HiddenObstacleRadius(897,80,13,pos.Position,96)==0 &&
+            FieldReader.HiddenObstacleRadius(897,84,14,post,96)==0 &&
+            FieldReader.HiddenObstacleRadius(907,80,13,post,96)==0 &&
+            FieldReader.HiddenObstacleRadius(371,81,6,new FieldPoint(-971,-3007,0),96)==48,
+            "Ignore unrelated hidden actors and preserve the elevator approach");
+        var origin=new FieldPoint(56,-501,0);
+        bool Active(int flags=8,int disabled=0,int stock=0) =>
+            FieldReader.DarkroomPointActive(28,7,flags,disabled,origin,stock);
+        check(Active() && Active(stock:4) && Active(stock:247) && !Active(stock:8) && !Active(stock:12),
+            "Only stocked states of darkroom point 14 qualify, regardless of neighboring flags");
+        check(!Active(flags:12) && !Active(flags:0) && !Active(disabled:1) &&
+            !FieldReader.DarkroomPointActive(28,6,8,0,origin,0) &&
+            !FieldReader.DarkroomPointActive(29,7,8,0,origin,0) &&
+            !FieldReader.DarkroomPointActive(28,7,8,0,new FieldPoint(0,0,0),0),
+            "Reject inactive, unrelated and misplaced darkroom actors");
         var kid=Person("Running boy",97);
         kid.ActorModel=18; kid.CanConfirm=true;
         var hall=Room(165,205,kid);
