@@ -34,6 +34,10 @@ internal static class LanguageChecks
         {
             catalog.Select(i);
             string lang = SpeechCatalog.Codes[i];
+            check(new[]{"Grated door, far right", "Grated door, upper right", "Optional battle",
+                "Walk toward the parade", "Hold Confirm and move", "Tap Pull Trigger repeatedly.",
+                "Default controls are R1, RB or J.", "Renzokuken. Press on each high tone."}
+                .All(label => !catalog.Translate(label).Contains(label)), lang + " sewer, Brothers and Limit instructions");
             check(new[]{"Your hand", "Opponent's hand", "Cards on the board", "Face-down cards",
                 "You played it", "Your opponent played it", "You control it", "Your opponent controls it"}
                 .All(label => !catalog.Translate(label + ".").Contains(label)),

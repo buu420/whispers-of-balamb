@@ -1938,7 +1938,16 @@ internal sealed class MenuSpeech
             // The target hand can briefly overlap the quantity of the item or spell used.
             focus ??= FindFocus(owner, text, cursors, allowNumericLabel: false);
             if (focus is MenuFocus { Text: "Attack" } attack && BattleLimitArrowVisible(owner))
-                focus = attack with { Text = "Attack. Limit Break available. Hold Right and press Confirm." };
+            {
+                uint slot = owner.State & 0xff;
+                string help = "";
+                // Identify the command owner by the same party record as the
+                // gunblade reader. Display names can be changed by the player.
+                if (memory.Byte(BattleCombatants + slot * 0xd0 + 0xbb, out byte id) &&
+                    memory.Word(BattleActionSpeech.LimitSettings, out ushort settings))
+                    help = BattleActionSpeech.LimitHelp(id, settings, triggerCue != null);
+                focus = attack with { Text = "Attack. Limit Break available. Hold Right and press Confirm." + help };
+            }
             if (focus is MenuFocus command && ((owner.State >> 8) & 0xff) == 4 && (owner.State & 0xff) <= 2)
             {
                 // The command renderer uses a separate palette for unavailable battle rows.

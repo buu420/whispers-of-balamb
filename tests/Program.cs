@@ -15,6 +15,7 @@ CeremonyChecks.Run(Check);
 TimberChecks.Run(Check);
 DelingChecks.Run(Check);
 GardenTombChecks.Run(Check);
+DelingMissionChecks.Run(Check);
 DelingTrainChecks.Run(Check);
 WorldChecks.Run(Check);
 GardenTravelChecks.Run(Check);

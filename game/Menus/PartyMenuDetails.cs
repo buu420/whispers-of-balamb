@@ -424,7 +424,10 @@ internal sealed class PartyMenuDetails(GuestMemory memory, TextWindowReader wind
         if (!memory.Byte(selection, out byte current) || current != index ||
             !memory.Byte(owner.Module + 0x39, out byte page) || page != 3 ||
             !memory.Byte(owner.Module + 0x36, out byte live) || live != character) return null;
-        return new MenuFocus(owner, hand.X, hand.Y, help.Length == 0 ? label : label + ". " + help, context);
+        string description = help.Length == 0 ? label : label + ". " + help;
+        if (index == 0 && id is 0 or 2 && memory.Word(BattleActionSpeech.LimitSettings, out ushort settings))
+            description = description.TrimEnd('.') + "." + BattleActionSpeech.LimitHelp(id, settings, true);
+        return new MenuFocus(owner, hand.X, hand.Y, description, context);
     }
 
     internal static string LimitSetting(List<MenuText> rows, int y)

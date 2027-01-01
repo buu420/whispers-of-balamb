@@ -111,7 +111,12 @@ internal static class GardenTombChecks
             var local = Target(field is 789 or 790 ? 400 : 425, name, CueKind.Object);
             room = Room(field, 352, local, Target(300, field == 791 ? "Chamber exit" : "Room exit", CueKind.Exit));
             room.TombFlags = flags;
-            check(Places(room)?.Id == local.Id && Story(room)?.Id == 300, "Correct active step in " + field);
+            var goals = GameNavigation.Browse(room, 4);
+            check(Places(room)?.Id == local.Id && goals.Last().Id == 300, "Correct active step in " + field);
+            check(field is 788 or 791
+                ? goals.Count == 2 && goals[0].Id == 425 && goals[0].Label.StartsWith("Optional battle") &&
+                  GameNavigation.Browse(room, 3).Single().Label == name
+                : goals.Count == 1, "Only active encounters join Story in " + field);
             string prompt = NavigationSpeech.Arrival(room, Places(room));
             check(prompt.EndsWith(field is 789 or 790 ? "Press Confirm." : "Walk forward to start the battle."),
                 "Distinguish a push line from an automatic encounter");

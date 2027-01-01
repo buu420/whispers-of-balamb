@@ -187,6 +187,14 @@ internal static class DelingNavigation
             Offer(Entrance(frame.SwordRead ? Tomb : "Deling City"));
             return true;
         }
+        if (field is 788 or 791 && BrothersNavigation.Available(frame))
+        {
+            // Optional only inside an active encounter room. Preserve the
+            // regular way back to the student ID alongside the encounter.
+            var fight = frame.Targets.Find(t => t.Id == 425 && t.Kind == CueKind.Object);
+            if (fight != null && (field != 788 || (frame.TombFlags & 2) == 0))
+                Offer(fight, field == 788 ? "Optional battle. Sacred" : "Optional battle. Brothers");
+        }
         if (stage == 352 && field is >= 783 and <= 792)
         {
             if (field == 792)
@@ -215,6 +223,7 @@ internal static class DelingNavigation
             }
             return true;
         }
+        if (field is 788 or 791 && result.Count > 0) return true;
         if (field == 708 && stage == 345)
         {
             Offer(Closest(frame, preferred, t => t.Kind == CueKind.Person && t.Script == 30 &&

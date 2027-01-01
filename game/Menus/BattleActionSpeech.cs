@@ -16,7 +16,20 @@ internal sealed class BattleActionSpeech
     private const uint DuelDraw = 0x004b00e0;
     private const uint RenzokukenDraw = 0x004bab00;
     private const uint RenzokukenFlags = 0x01d76700;
-    private const uint LimitSettings = 0x01cfe978;
+    internal const uint LimitSettings = 0x01cfe978;
+
+    // Keep the longer instructions on the visible Limit arrow and Status
+    // page. Only the short timing reminder belongs over the moving meter.
+    internal static string LimitHelp(int id, ushort settings, bool tones) => id switch
+    {
+        0 when (settings & 1) != 0 => " Renzokuken. Auto Trigger is on.",
+        0 when (settings & 0x8000) != 0 => " Renzokuken. Turn on the indicator in Status for timing cues.",
+        0 when !tones =>
+            " Renzokuken. Time each press of Pull Trigger with the brackets. Default controls are R1, RB or J.",
+        0 => " Renzokuken. Press on each high tone. The low tone warns you. Default controls are R1, RB or J.",
+        2 => " Shot. Choose ammo and a target. Tap Pull Trigger repeatedly before time runs out. Default controls are R1, RB or J.",
+        _ => ""
+    };
     private const uint BoostState = 0x0209cef0;
     private const uint ActionState = 0x01d76750;
     private const uint ShotAmmo = 0x01d2a220;
@@ -142,7 +155,7 @@ internal sealed class BattleActionSpeech
         {
             string ammo = rounds == 1 ? "1 round." : rounds + " rounds.";
             string time = gauge switch { 1 => "Half time left.", 2 => "Quarter time left.", 3 => "Almost out of time.", _ => "" };
-            string message = opening ? "Shot. " + ammo + " Pull Trigger to fire." :
+            string message = opening ? "Shot. " + ammo + " Tap Pull Trigger repeatedly." :
                 ammoChanged ? ammo : "";
             if (gauge > lastGauge && time.Length != 0)
                 message = message.Length == 0 ? time : message + " " + time;
@@ -245,7 +258,7 @@ internal sealed class BattleActionSpeech
         if (!spokeRenzokuken)
         {
             string message = triggerCue == null ? "Renzokuken. Pull Trigger at the brackets." :
-                "Renzokuken. Low tone approaching. Pull Trigger on the high tone.";
+                "Renzokuken. Press on each high tone.";
             spokeRenzokuken = speak(message, true);
         }
         int hits = renzokuken[0x57];

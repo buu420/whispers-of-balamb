@@ -1,12 +1,12 @@
 # Whispers of Balamb
 
-Version 0.1.244 Beta adds screen reader support to **Final Fantasy VIII Remastered** on Windows and Linux through Steam Proton. Use the [Steam edition](https://store.steampowered.com/app/1026680/) in English, French, German, Italian or Spanish, build 8131267.
+Version 0.1.245 Beta adds screen reader support to **Final Fantasy VIII Remastered** on Windows and Linux through Steam Proton. Use the [Steam edition](https://store.steampowered.com/app/1026680/) in English, French, German, Italian or Spanish, build 8131267.
 
-[Download the Windows installer ZIP](https://github.com/buu420/whispers-of-balamb/releases/download/v0.1.244/WhispersOfBalamb-v0.1.244-beta-windows.zip) · [All downloads and checksums](https://github.com/buu420/whispers-of-balamb/releases/tag/v0.1.244) · [Report an issue](https://github.com/buu420/whispers-of-balamb/issues)
+[Download the Windows installer ZIP](https://github.com/buu420/whispers-of-balamb/releases/download/v0.1.245/WhispersOfBalamb-v0.1.245-beta-windows.zip) · [All downloads and checksums](https://github.com/buu420/whispers-of-balamb/releases/tag/v0.1.245) · [Report an issue](https://github.com/buu420/whispers-of-balamb/issues)
 
 ## Choose one installation method
 
-On Linux, follow the [Proton and Linda setup instructions](https://github.com/buu420/whispers-of-balamb/blob/v0.1.244/LINUX.md#install).
+On Linux, follow the [Proton and Linda setup instructions](https://github.com/buu420/whispers-of-balamb/blob/v0.1.245/LINUX.md#install).
 
 On Windows, close the game and its launcher. The game needs the [Windows x86 .NET 9 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/9.0) and the launcher needs .NET Framework 4.8. Choose **x86** even on a 64-bit PC. No separate installation of Reloaded II, Prism or narration is necessary.
 
@@ -28,10 +28,10 @@ Install through Accessibility Mod Manager for Linux 2.0.20 or newer. It selects 
 
 1. Start the game once from Steam and quit, so Proton creates its prefix. Close Steam if the manager asks.
 2. Set up Linda's services in the game's prefix once: `linda --setup-wine --wine-prefix "<Steam library>/steamapps/compatdata/1026680/pfx"`.
-3. In Steam, add Linda's variables in front of `%command%` in the game's launch options (see [Linux support](https://github.com/buu420/whispers-of-balamb/blob/v0.1.244/LINUX.md)). The manager keeps them when it adds its own launch text.
+3. In Steam, add Linda's variables in front of `%command%` in the game's launch options (see [Linux support](https://github.com/buu420/whispers-of-balamb/blob/v0.1.245/LINUX.md)). The manager keeps them when it adds its own launch text.
 4. In the manager, enable the buu420 catalog and Beta releases, find **Whispers of Balamb (Beta)** and choose Install. Start Linda, then the game from Steam.
 
-The manager removes the mod and its launch text when you uninstall. The original launcher is never changed. Requirements and what has been tested are in [Linux support](https://github.com/buu420/whispers-of-balamb/blob/v0.1.244/LINUX.md).
+The manager removes the mod and its launch text when you uninstall. The original launcher is never changed. Requirements and what has been tested are in [Linux support](https://github.com/buu420/whispers-of-balamb/blob/v0.1.245/LINUX.md).
 
 Setup checks the original game and launcher and stops on conflicting files. If another mod owns dinput8.dll, keep a backup and resolve the conflict first. The Japanese executable and the non-remastered PC edition are unsupported.
 
@@ -73,7 +73,9 @@ In **Deling City**, go to **Places** from All targets with **Home** twice or **L
 
 Choose **Delete** or **LT / L2 + A / Cross** for the beacon. For auto-walk, use **Shift + Delete** or **LT / L2 + X / Square**. Places remembers your destination in the city. Movement stops at each crossing. Start guidance or auto-walk again in the next area to continue. Walking into the shop opens its menu.
 
-In the **Tomb of the Unknown King**, you can also use **Places**. From All targets, press **Home** twice or hold **LT / L2** and press **D-pad Left** twice. Press **Page Down** or **D-pad Down** with the trigger held to select **Brothers**. Each step names your current goal and the next passage. Start the beacon or auto-walk again after each crossing, even when corridors look the same. If you take a different turn, the next step adjusts. Press Confirm at the water lever and gear wheel. At the statue and central platform, walk forward when you are ready to fight. After both fights, Brothers leaves the list.
+In the **Tomb of the Unknown King**, you can also use **Places**. From All targets, press **Home** twice or hold **LT / L2** and press **D-pad Left** twice. Press **Page Down** or **D-pad Down** with the trigger held to select **Brothers**. Each step names your current goal and the next passage. Start the beacon or auto-walk again after each crossing, even when corridors look the same. If you take a different turn, the next step adjusts. Press Confirm at the water lever and gear wheel. Inside the two encounter rooms, Story lists the optional battle and keeps the return exit available during the ID mission. Objects lists the statue or central platform. Auto-walk stops before the trigger. Walk forward when you are ready to fight. After both fights, Brothers leaves the list.
+
+During the **Deling City assassination mission**, check **Story** again after changing teams, crossing a room or using an object. In the study, take a glass before examining the statue. In the sewers the same background can represent different passages. Follow the next Story target for your bank and floor. Grated doors are labeled by position. Press Confirm at a grate. At a ladder or wheel, hold Confirm and move in the direction you hear. On a ladder use Up or Down to climb, including after a screen change. After the rifle scene, the gate team needs the full sewer circuit. Lowering the folded ladder opens a shortcut from the mansion side. At the gateway, climb to the top floor and operate the switch when prompted.
 
 For the student ID, follow Story to a party member at the station, then to the mansion guard. After he gives you the map, Story leads out of town. In the tomb, inspect the sword at the first junction and remember the student ID. When the inscription appears, Story prioritizes the return trip. After loading a save, both directions are available on the world map because the game does not record whether you read the sword. At the guard, choose **Ready to answer** and follow the game's digit prompts.
 
@@ -173,6 +175,11 @@ In Magic, Junction and ability lists, Prism reads the selected entry and any qua
 In Triple Triad, listen for **Your hand**, **Opponent’s hand** and **Cards on the board**. On the board, Prism gives the position, card name and current control before the ranks. If a card changed sides, it tells you who played it. For example, “Row 2, middle. Geezard. You played it. Your opponent controls it.” Face-down cards stay hidden.
 
 ## Battle
+
+When you hear **Limit Break available** on Attack, hold Right and press Confirm. The first entry on the character's Limit Break page in Status also explains the controls. **Pull Trigger** defaults to **R1** on PlayStation, **RB** on Xbox or **J** on keyboard. If you remapped it, check **Rotate Camera Right or Pull Trigger** in the keyboard or controller settings.
+
+- **Squall, Renzokuken**. With the indicator on and Auto Trigger off, the low tone gives advance warning. Press Pull Trigger once on each high tone.
+- **Irvine, Shot**. Choose ammunition and a target. Tap Pull Trigger repeatedly during the countdown. Each shot uses ammunition.
 
 When Squall uses a normal attack, press **R1** on PlayStation or **RB** on Xbox as soon as you hear the short high tone. You still time the press yourself. Try it at normal battle speed first. Audio delay and faster play can make timing harder.
 

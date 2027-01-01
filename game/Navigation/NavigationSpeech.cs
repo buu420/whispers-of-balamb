@@ -18,7 +18,8 @@ internal static class NavigationSpeech
     internal static string Start(FieldSnapshot frame, FieldTarget target, bool controller = false)
     {
         // These Story labels are instructions, not destination names.
-        if (frame.Id is 686 or 702 && target.Id == GardenNavigation.Floor)
+        if (frame.Id == 735 && target.Id == 417 || frame.Id == 762 && target.Script == 62 ||
+            frame.Id is 686 or 702 && target.Id == GardenNavigation.Floor)
             return "Auto-walk. " + target.Label + ".";
         if (target.StoryOnly && (target.ArrivalLabel != null || frame.Id is 104 or 264 or 265 or 717 or 919))
             return "Auto-walk. " + target.Label + ".";
@@ -58,6 +59,8 @@ internal static class NavigationSpeech
         string text = "Reached " + (target.ArrivalLabel ?? frame.SpokenLabel(target)) + ".";
         if (frame.Id == -2 && target.Id == GardenTravel.Parked && target.CanConfirm)
             return text + " Press Confirm to board.";
+        if (DelingMission.CrossingHint(frame, target) is string hint)
+            return text + " " + hint;
         if (frame.Id is 788 or 791 && target.Id == 425)
             return text + " Walk forward to start the battle.";
         // Both mechanisms are active push lines, not cast members.

@@ -19,6 +19,7 @@ internal static class StoryNavigation
         (264, 115, 205) => "Approach Zell",
         (265, 118, 348) => "Join the group to start the train",
         (717, 170, 224) => "Approach the piano",
+        (762, 62, 384) => "Walk toward the parade",
         (926, 108, 270) => "Stairs to the outdoor TV",
         (269, 73, 290) => "Excavation site",
         (354, 38, 290) or (355, 21, 290) => "Old key",
@@ -40,6 +41,7 @@ internal static class StoryNavigation
         if (story < 0) return result;
         if (GardenTravel.TryStory(frame, preferred, result)) return result;
         if (GardenNavigation.TryStory(frame, result)) return result;
+        if (DelingMission.TryStory(frame, preferred, result)) return result;
         if (DelingNavigation.TryStory(frame, preferred, result)) return result;
         if (field == -2)
         {
@@ -557,9 +559,6 @@ internal static class StoryNavigation
         (162, 195) => t.Label == "Headmaster Cid",
         (679, 320) => t.Id is >= 420 and <= 424,
         (761, >= 350 and < 354) => t.Label.Contains("Guard", StringComparison.OrdinalIgnoreCase),
-        (767, 377) => t.Label == "Edea",
-        (764 or 765 or 766, 384 or 388) => t.Kind == CueKind.Object &&
-            (t.Label.Contains("ladder", StringComparison.OrdinalIgnoreCase) || t.Label.Contains("grate", StringComparison.OrdinalIgnoreCase)),
         (812, 430) => t.Label is "Zell" or "Moomba",
         (805, 434) => t.Label == "Central platform",
         (777, 458 or 468) => t.Label.Contains("Maintenance soldier", StringComparison.OrdinalIgnoreCase),

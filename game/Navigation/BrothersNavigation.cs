@@ -7,6 +7,14 @@ internal static class BrothersNavigation
     // including crossings that load the very same field again.
     private const int Sacred = 2, Lever = 4, Gear = 8, Bridge = 16;
 
+    internal static bool Encounter(int field, int flags, int chamber, int line, int owner, int model) =>
+        flags >= 0 && (flags & Bridge) == 0 && (field, line, owner, model) switch
+        {
+            (788, 51, 41, 7) => (flags & Sacred) == 0,
+            (791, 128, 62, 6) => chamber >= 0 && (chamber & 2) == 0,
+            _ => false
+        };
+
     internal static bool Available(FieldSnapshot frame) =>
         frame.Id is >= 783 and <= 792 && frame.StoryProgress >= 0 &&
         frame.TombFlags >= 0 && (frame.TombFlags & Bridge) == 0;

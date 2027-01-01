@@ -303,6 +303,11 @@ internal sealed class GameNavigation
                 steerDue = beaconDue = 0;
             }
         }
+        // The first pass stops halfway along the corridor. The parade
+        // script takes control here, before either endpoint changes map.
+        if (frame.Id == 762 && frame.StoryProgress == 384 && frame.SewerSection == 1 &&
+            group == StoryGroup && selectedScript == 62 && frame.Player.Position.Y >= -1204)
+            ResetSelection();
         if (frame.TrainCrossed && selected == 500 && selectedScript == (frame.Id == 902 ? 99 : 83))
             ResetSelection();
         if (group == StoryGroup && selected >= 0 && selectedStory != frame.StoryProgress)

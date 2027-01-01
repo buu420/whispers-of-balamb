@@ -84,6 +84,8 @@ internal sealed class FieldSnapshot
     internal byte[] GardenTalk;
     internal int TombPassage = -1, TombFlags = -1;
     internal bool SwordRead;
+    internal int SewerSection = -1;
+    internal int DelingFlags = -1, LadderFlags = -1;
     // A hidden runner never enters Targets. Only an existing selection can
     // use this identity to pause between laps without steering or pinging.
     internal int HiddenRunner = -1;
@@ -525,6 +527,13 @@ internal sealed partial class FieldReader
             TrainCrossed = field is 902 or 903 && CrossedEscortLine(field),
             // The same five backgrounds are reused throughout the tomb.
             GardenTalk = gardenTalk,
+            SewerSection = field is >= 762 and <= 766 && memory.Byte(DelingSewerState, out byte section)
+                ? section : -1,
+            DelingFlags = field is >= 721 and <= 766 && stage is >= 377 and <= 388 &&
+                memory.Byte(DelingStudyFlags, out byte study) &&
+                memory.Byte(DelingStudyFlags + 1, out byte east) && memory.Byte(DelingStudyFlags + 2, out byte west)
+                ? study | east << 8 | west << 16 : -1,
+            LadderFlags = field is 763 or 764 && memory.Byte(DelingLadderFlags, out byte ladder) ? ladder : -1,
             TombFlags = field is >= 783 and <= 792 &&
                 memory.Byte(StoryProgress + (491 - 256), out byte tomb) ? tomb : -1,
             TombPassage = field is >= 783 and <= 787 &&
@@ -1921,7 +1930,8 @@ internal sealed partial class FieldReader
                     if (Word(actors, offset + 0x178) != grate.Actor || Short(actors, offset + 0x218) != 5 ||
                         (actors[offset + 0x160] & 8) == 0 || actors[offset + 0x24B] != 0 ||
                         ActorPosition(offset).Distance(grate.Location) > 24) continue;
-                    AddReachable(650 + index, "Grated door", CueKind.Object, grate.Approach, 24, grate.Location);
+                    AddReachable(650 + index, DelingMission.Grate(grate.Actor), CueKind.Object,
+                        grate.Approach, 24, grate.Location, slot);
                     break;
                 }
             }
@@ -1938,12 +1948,26 @@ internal sealed partial class FieldReader
         if (field == 767 && memory.Word(StoryProgress, out ushort residenceStory) && residenceStory == 377)
             AddActorApproach(1, 7, "Edea", new FieldPoint(-10, -60, 0), new FieldPoint(-26, 159, 0));
 
-        // Stay on the near side of each automatic encounter. At the
-        // statue the centre floor ends at Y=247, just beyond the trigger.
-        if (field == 788 && IsLineActive(0) && actorCount > 6 && ModelShown(6 * ActorSize))
-            AddReachable(425, "Statue", CueKind.Object, new FieldPoint(0, 172, 0), 12, ActorPosition(6 * ActorSize));
-        if (field == 791 && IsLineActive(0) && actorCount > 6 && ModelShown(6 * ActorSize))
-            AddReachable(425, "Central platform", CueKind.Object, new FieldPoint(0, -1230, 40), 12, ActorPosition(6 * ActorSize));
+        // The party occupies a variable number of slots. Find the live model by
+        // its script owner, never by the model number as an array subscript.
+        if (field is 788 or 791 && IsLineActive(0) &&
+            memory.Dword(LineArray, out uint encounterLines) && encounterLines != 0 &&
+            memory.Word(encounterLines + 0x178, out ushort battleLine) &&
+            memory.Byte(StoryProgress + (491 - 256), out byte brothers) &&
+            memory.Byte(StoryProgress + (485 - 256), out byte chamber))
+        {
+            for (int slot = 0; slot < actorCount; slot++)
+            {
+                int at = slot * ActorSize;
+                if (!ModelShown(at) || !BrothersNavigation.Encounter(field, brothers, chamber, battleLine,
+                    Word(actors, at + 0x178), Short(actors, at + 0x218))) continue;
+                // The automatic battle lines are at Y=240 and Y=-1159.
+                // Use the near edge as the beacon destination as well.
+                var stop = field == 788 ? new FieldPoint(0, 172, 0) : new FieldPoint(0, -1230, 40);
+                AddReachable(425, field == 788 ? "Statue" : "Central platform", CueKind.Object, stop, 12, stop);
+                break;
+            }
+        }
 
         if (field == 805 && memory.Word(StoryProgress, out ushort controlRoomStory) && controlRoomStory == 434)
         {
@@ -1961,8 +1985,17 @@ internal sealed partial class FieldReader
         if (field == 735 && !IsLineActive(0) &&
             memory.Word(StoryProgress, out ushort gateStory) && gateStory == 388)
         {
-            var controls = new FieldPoint(-1121, -1024, 4796);
-            AddReachable(417, "Gate controls", CueKind.Object, controls, 24, controls);
+            // Both followers have to clear the ladder. A direct walk to
+            // the console leaves Selphie on the landing. Use the far end
+            // of the same floor until the party enters the room.
+            var gathering = new FieldPoint(-1920, -1040, 4796);
+            if (currentMesh.TryLocate(gathering, locks, reachable, out var meeting))
+            {
+                var via = player.Y < -1140 && player.X > -1540
+                    ? new[] { new FieldPoint(-1380, -1050, 4796) } : null;
+                targets.Add(new FieldTarget(417, "Bring the team into the gatehouse", CueKind.Object,
+                    meeting, 24, waypoints: via) { StoryOnly = true });
+            }
         }
 
         if (field == 736)
@@ -2672,7 +2705,10 @@ internal sealed partial class FieldReader
             bool towerDescent = (field, entity) is (303, 52) or (304, 42);
             FieldPoint midpoint = FieldPoint.Between(a, b, 0.5);
             FieldPoint? visibleApproach = null;
-            if (towerDescent &&
+            if (kind == CueKind.Object && DelingMission.PushLine(field, entity) &&
+                currentMesh.TryLocate(midpoint, locks, reachable, out MeshLocation lineCenter, 24))
+                approach = lineCenter;
+            else if (towerDescent &&
                 currentMesh.TryLocate(midpoint, locks, reachable, out MeshLocation towerLanding, 16))
                 approach = towerLanding;
             else if (floorApproach is FieldPoint floor)
@@ -2717,6 +2753,9 @@ internal sealed partial class FieldReader
                 continue;
 
             double distance = kind == CueKind.Exit ? 6 : stance != null ? 24 : 42;
+            // Quistis stops at the lip of the basement ladder, 48 units
+            // from its centre. Keep the final step and Confirm manual.
+            if (field == 727 && entity == 31) distance = 54;
             if ((field, entity) is (825, 27) or (840, 23) or (862, 114)) distance = 6;
             if (field == BellTower && entity is 106 or 114) distance = 14;
             if (floorApproach.HasValue) distance = 22;
@@ -3652,6 +3691,8 @@ internal sealed partial class FieldReader
         (748, 747) => "Manhole and parked car",
         (748, 749) => "Residence roof",
         (749, 746) => "Residence hallway",
+        (749, 754) => "Parade viewing area",
+        (754, 749) => "Residence roof",
         (749, 748) => "Roof access",
         (750, 760) => "City street",
         (751, 728) => "Gateway plaza",
