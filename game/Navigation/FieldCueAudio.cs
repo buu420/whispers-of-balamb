@@ -11,6 +11,8 @@ internal enum CueKind { Beacon, Exit, Person, Object, Trigger, Machine }
 internal sealed class FieldCueAudio : IWaveProvider, IDisposable
 {
     private const int SampleRate = 48000;
+    internal const int DesiredLatencyMs = 120;
+    internal const int BufferCount = 3;
     private const int TriggerVoice = int.MinValue;
     internal const int MachineVoice = -3;
     private static readonly short[][] MachineSounds = BuildMachineSounds();
@@ -37,7 +39,7 @@ internal sealed class FieldCueAudio : IWaveProvider, IDisposable
         person = new DirectionalBank(Path.Combine(directory, "field-npc.bin"), 36, 24576);
         interactable = new DirectionalBank(Path.Combine(directory, "field-interactable.bin"), 36, 48640);
         exit = new DirectionalBank(Path.Combine(directory, "field-exit.bin"), 36, 143872);
-        device = new WaveOutEvent { DesiredLatency = 60, NumberOfBuffers = 3 };
+        device = new WaveOutEvent { DesiredLatency = DesiredLatencyMs, NumberOfBuffers = BufferCount };
         try
         {
             device.Init(this);

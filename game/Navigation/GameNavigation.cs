@@ -222,7 +222,9 @@ internal sealed class GameNavigation
     {
         try
         {
-            return new FieldCueAudio(Path.Combine(directory, "navigation"), options);
+            var cueAudio = new FieldCueAudio(Path.Combine(directory, "navigation"), options);
+            log($"Field cue audio started: WaveOutEvent, desired latency {FieldCueAudio.DesiredLatencyMs} ms, {FieldCueAudio.BufferCount} buffers.");
+            return cueAudio;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or NAudio.MmException or InvalidDataException)
         {
