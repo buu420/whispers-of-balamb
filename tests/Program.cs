@@ -17,6 +17,7 @@ DelingChecks.Run(Check);
 GardenTombChecks.Run(Check);
 DelingTrainChecks.Run(Check);
 WorldChecks.Run(Check);
+GardenTravelChecks.Run(Check);
 LanguageChecks.Run(Check);
 BattlePartyChecks.Run(Check);
 ChaseChecks.Run(Check);

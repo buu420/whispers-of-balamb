@@ -24,6 +24,7 @@ internal static class NavigationSpeech
             return "Auto-walk. " + target.Label + ".";
         string action = (frame.Id, frame.StoryProgress, target.Label) switch
         {
+            (-2, _, _) when target.Id == GardenTravel.Parked => "Stopping within boarding range.",
             (-2, _, _) when target.Id >= 10000 => "Stopping on arrival.",
             _ when ActorFollow.CardRunner(frame.Id, target.Script, target.ActorModel) =>
                 controller ? "Release the trigger. Get ready to press the card button." : "Get ready to press the card button.",
@@ -55,6 +56,8 @@ internal static class NavigationSpeech
         // A Story instruction can be a sentence. On arrival, use the
         // actual person's or object's name for the interaction prompt.
         string text = "Reached " + (target.ArrivalLabel ?? frame.SpokenLabel(target)) + ".";
+        if (frame.Id == -2 && target.Id == GardenTravel.Parked && target.CanConfirm)
+            return text + " Press Confirm to board.";
         if (frame.Id is 788 or 791 && target.Id == 425)
             return text + " Walk forward to start the battle.";
         // Both mechanisms are active push lines, not cast members.

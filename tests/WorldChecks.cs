@@ -90,9 +90,23 @@ internal static class WorldChecks
                 "A car cannot take the pedestrian route");
             check(GameNavigation.NextGroup(0,true,true)==4 &&
                 GameNavigation.NextGroup(4,true,true)==GameNavigation.RegionGroup &&
-                GameNavigation.NextGroup(3,false,true)==GameNavigation.RegionGroup &&
+                GameNavigation.NextGroup(3,false,true)==GameNavigation.VehicleGroup &&
+                GameNavigation.NextGroup(GameNavigation.VehicleGroup,false,true)==GameNavigation.RegionGroup &&
+                GameNavigation.NextGroup(GameNavigation.RegionGroup,true,true)==GameNavigation.VehicleGroup &&
+                GameNavigation.NextGroup(GameNavigation.VehicleGroup,true,true)==3 &&
                 GameNavigation.NextGroup(3,false,false)==4 && GameNavigation.NextGroup(4,true,false)==3,
                 "Regions is world-only and preserves the Story shortcut");
+            FieldTarget Parked(FieldPoint p) => new(GardenTravel.Parked, "Balamb Garden", CueKind.Object,
+                new MeshLocation(p, -1), 150);
+            var mapFrame = new FieldSnapshot { Id = -2, StoryProgress = 765, Terrain = foot,
+                Player = new MeshLocation(startPoint, -1), Targets = new() { Parked(gate) } };
+            check(GameNavigation.Browse(mapFrame, GameNavigation.VehicleGroup).Single().Location.Position == gate &&
+                GameNavigation.Browse(mapFrame, 4).Single().Id == GardenTravel.Parked,
+                "Off-screen Garden remains reachable on the archived footpath");
+            mapFrame.Targets.Clear();
+            mapFrame.Targets.Add(Parked(island));
+            check(GameNavigation.Browse(mapFrame, GameNavigation.VehicleGroup).Count == 0 &&
+                GameNavigation.Browse(mapFrame, 4).Count == 0, "Garden across open water is excluded");
             var areas = new byte[768];
             areas[400] = 1;
             areas[401] = 2;

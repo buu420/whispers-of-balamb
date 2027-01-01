@@ -242,6 +242,19 @@ internal sealed class AutoWalk
             if (now >= crossingUntil || player.PlanarDistance(crossingStart) >= crossingLimit) return 0;
             return crossingDirection;
         }
+        // On the upper landing the last waypoint can end a few units
+        // short of the elevator. Cross the wide doorway perpendicular
+        // to its line instead of following the last stair sideways.
+        if (frame.Id == 167 && target.Kind == CueKind.Exit && target.Destination == 172 &&
+            target.GateA is FieldPoint left && target.GateB is FieldPoint right &&
+            player.X > Math.Min(left.X, right.X) + 64 && player.X < Math.Max(left.X, right.X) - 64 &&
+            Math.Abs(player.Z - left.Z) < 24 && left.Y - player.Y is >= 0 and < 112)
+        {
+            crossingStart = player;
+            crossingLimit = 208;
+            crossingUntil = now + 950;
+            return crossingDirection = Direction(frame.Azimuth(new FieldPoint(player.X, left.Y + 96, left.Z)));
+        }
         // The gap can stay constant on a chase. Progress requires both
         // actors to move. A runner alone cannot keep a stuck walk alive.
         if (distance + 20 < bestDistance || target.Kind == CueKind.Person &&

@@ -13,6 +13,8 @@ internal static class StoryNavigation
 
     internal static string SceneCrossing(int field, int script, int stage) => (field, script, stage) switch
     {
+        (107, 114, 750) => "Approach the gas pump",
+        (107, 106, 750) => "Pass the guard",
         (104, 81, 205) => "Board the Timber train",
         (264, 115, 205) => "Approach Zell",
         (265, 118, 348) => "Join the group to start the train",
@@ -36,6 +38,7 @@ internal static class StoryNavigation
         var result = new List<FieldTarget>();
         int field = frame.Id, story = frame.StoryProgress;
         if (story < 0) return result;
+        if (GardenTravel.TryStory(frame, preferred, result)) return result;
         if (GardenNavigation.TryStory(frame, result)) return result;
         if (DelingNavigation.TryStory(frame, preferred, result)) return result;
         if (field == -2)

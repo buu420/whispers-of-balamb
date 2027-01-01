@@ -94,6 +94,10 @@ internal sealed class WorldReader
         new(-24096, -12224, -925), new(-24270, -12384, -913)
     };
     private const uint RagnarokSlot = 0x00C7664C;
+    private const uint PlayerSlot = 0x00C76640;
+    private const uint ContactSlot = 0x00C75D10;
+    private const uint GroundFace = 0x020409FC;
+    private const uint GroundHeight = 0x0203FE30;
     private const uint GardenSlot = 0x00C76654;
     private const uint AlternateGardenSlot = 0x00C76658;
     private const uint WorldActors = 0x020426C0;
@@ -246,8 +250,8 @@ internal sealed class WorldReader
         int entranceIds = vehicle switch { 32 or 33 or 132 => 680, 48 => 700, 50 => 710, _ => 600 };
         bool onFoot = vehicle < 10 || vehicle == 128;
         FieldPoint? parkedGarden = onFoot
-            ? ReadParkedVehicle(GardenSlot, 64, 65, terrain) ??
-              ReadParkedVehicle(AlternateGardenSlot, 64, 65, terrain)
+            ? ReadParkedVehicle(GardenSlot, 64, 65, terrain, requireDrawn: false) ??
+              ReadParkedVehicle(AlternateGardenSlot, 64, 65, terrain, requireDrawn: false)
             : null;
         FieldPoint? parkedRagnarok = onFoot || ridingChocobo
             ? ReadParkedVehicle(RagnarokSlot, 1, 1, terrain)
@@ -302,20 +306,20 @@ internal sealed class WorldReader
 
         if (vehicle == 48 && story >= 750)
         {
-            AddGardenLanding(730, "Balamb shore, press Confirm to disembark", BalambShore, BalambSeaApproach);
-            AddGardenLanding(731, "Trabia shore, press Confirm to disembark", TrabiaShore, TrabiaSeaApproach);
-            AddGardenLanding(732, "Trabia Garden landing, press Confirm to disembark", TrabiaGardenLanding);
+            AddGardenLanding(730, "Balamb shore", BalambShore, BalambSeaApproach);
+            AddGardenLanding(731, "Trabia shore", TrabiaShore, TrabiaSeaApproach);
+            AddGardenLanding(732, "Trabia Garden landing", TrabiaGardenLanding);
             AddGardenLanding(733, "Shumi eastern beach", ShumiEasternBeach, ShumiSeaApproach);
-            AddGardenLanding(734, "Shumi Village landing, press Confirm to disembark", ShumiVillageLanding);
-            AddGardenLanding(735, "Basics Forest landing, press Confirm to disembark", new FieldPoint(11872, -63904, -665));
-            AddGardenLanding(736, "Roaming Forest landing, press Confirm to disembark", new FieldPoint(51616, -63904, -813));
-            AddGardenLanding(737, "Forest of Solitude landing, press Confirm to disembark", new FieldPoint(14368, 23136, -452));
-            AddGardenLanding(738, "Forest of Fun landing, press Confirm to disembark", new FieldPoint(-21344, 69280, -448));
-            AddGardenLanding(739, "Enclosed Forest landing, press Confirm to disembark", new FieldPoint(45088, 70688, -200));
+            AddGardenLanding(734, "Shumi Village landing", ShumiVillageLanding);
+            AddGardenLanding(735, "Basics Forest landing", new FieldPoint(11872, -63904, -665));
+            AddGardenLanding(736, "Roaming Forest landing", new FieldPoint(51616, -63904, -813));
+            AddGardenLanding(737, "Forest of Solitude landing", new FieldPoint(14368, 23136, -452));
+            AddGardenLanding(738, "Forest of Fun landing", new FieldPoint(-21344, 69280, -448));
+            AddGardenLanding(739, "Enclosed Forest landing", new FieldPoint(45088, 70688, -200));
             if (story is >= 900 and < 3900)
-                AddGardenLanding(740, "Edea's House landing, press Confirm to disembark", EdeaHouseLanding);
+                AddGardenLanding(740, "Edea's House landing", EdeaHouseLanding);
             if (story < 3900)
-                AddGardenLanding(741, "Timber shore, press Confirm to disembark", TimberShore, TimberSeaApproach);
+                AddGardenLanding(741, "Timber shore", TimberShore, TimberSeaApproach);
         }
 
         for (int index = 0; onFoot && index < WalkingLandmarks.Length; index++)
@@ -344,7 +348,8 @@ internal sealed class WorldReader
                      CanGuideDolletBoarding(player, trackedShip))
                 continuedBeacon = RagnarokTarget(player, trackedShip, terrain);
             if (parkedGarden is FieldPoint garden)
-                targets.Add(new FieldTarget(662, "Balamb Garden", CueKind.Object, new MeshLocation(garden, -1), 150));
+                targets.Add(new FieldTarget(GardenTravel.Parked, "Balamb Garden", CueKind.Object,
+                    new MeshLocation(garden, -1), 150) { CanConfirm = CanBoardGarden(garden) });
         }
         else if (parkedRagnarok is FieldPoint airship)
         {
@@ -376,6 +381,10 @@ internal sealed class WorldReader
                     { CuePoint = destination });
         }
 
+        bool? canLeave = vehicle == 48 && GardenTravel.Landing(trackedBeacon) &&
+            targets.Find(t => t.Id == trackedBeacon) is FieldTarget destinationTarget &&
+            GardenTravel.NearLanding(player, destinationTarget)
+            ? CanLeaveGarden(terrain, player, yaw) : null;
         foreach (FieldTarget target in targets)
             target.InWorldCamera = cameraReady && Visible(player, target.CuePoint ?? target.Location.Position, zoom);
 
@@ -387,6 +396,8 @@ internal sealed class WorldReader
             Id = -2,
             StoryProgress = story,
             OnFoot = onFoot,
+            PilotingGarden = vehicle == 48,
+            CanLeaveGarden = canLeave,
             ExamCar = vehicle == 33,
             Name = "world map",
             Player = new MeshLocation(ground, -1),
@@ -581,10 +592,61 @@ internal sealed class WorldReader
         if (!memory.Dword(slotAddress, out uint slot) || !TryReadWorldActorCount(out uint count) || slot >= count ||
             !TryReadWorldActor(WorldActors + slot * WorldActorSize, firstType, lastType,
                 out FieldPoint actor, requireDrawn) ||
-            !terrain.IsResident(actor) || !terrain.TryGround(actor, out FieldPoint ground, out _) || Math.Abs(ground.Z - actor.Z) >= 200 ||
+            (firstType != 64 && !terrain.IsResident(actor)) || !terrain.TryGround(actor, out FieldPoint ground, out _) || Math.Abs(ground.Z - actor.Z) >= 200 ||
             !memory.Dword(slotAddress, out uint liveSlot) || liveSlot != slot)
             return null;
+        // A parked Garden is still on the map beyond the camera and the
+        // resident sectors. Verify both ownership and its parked coordinates.
+        if (firstType == 64 && (!TryReadWorldActor(WorldActors + slot * WorldActorSize, firstType,
+                lastType, out var current, requireDrawn) || current.X != actor.X || current.Y != actor.Y))
+            return null;
         return ground;
+    }
+
+    private bool GardenGround(out int height)
+    {
+        height = 0;
+        if (!memory.Dword(GroundFace, out uint face) || face is < 0x400000 or > 0x7fffffef ||
+            !memory.Byte(face + 15, out byte permissions) || (permissions & 2) == 0 ||
+            !memory.Dword(GroundHeight, out uint z)) return false;
+        height = unchecked((int)z);
+        return true;
+    }
+
+    private bool CanBoardGarden(FieldPoint garden)
+    {
+        // The native Confirm handler uses the collision owner, not the
+        // distance to the model center. Either part can be in contact.
+        if (!TryReadWorldActorCount(out uint count) || !memory.Dword(ContactSlot, out uint slot) ||
+            !memory.Dword(GardenSlot, out uint main) || !memory.Dword(AlternateGardenSlot, out uint other) ||
+            main >= count || slot >= count || !GardenTravel.Contact(slot, main, other) ||
+            !TryReadWorldActor(WorldActors + main * WorldActorSize, 64, 65, out var hull, false) ||
+            garden.PlanarDistance(hull) > 1 || !GardenGround(out int z) || Math.Abs(hull.Z - z) >= 200)
+            return false;
+        return memory.Dword(ContactSlot, out uint contact) && contact == slot;
+    }
+
+    private bool CanLeaveGarden(WorldTerrain terrain, FieldPoint player, int yaw)
+    {
+        if (!GardenGround(out int z) || !TryReadWorldActorCount(out uint count) ||
+            !memory.Dword(PlayerSlot, out uint party) || party >= count ||
+            !memory.Dword(GardenSlot, out uint main) || !memory.Dword(AlternateGardenSlot, out uint other))
+            return false;
+        // Ignore the party and the two halves of the piloted Garden. Avoid
+        // occupied spots even if the surface itself could support the party.
+        var obstacles = new List<FieldPoint>();
+        for (uint slot = 0; slot < count; slot++)
+        {
+            if (slot == main || slot == other || slot == party) continue;
+            if (!memory.Read(WorldActors + slot * WorldActorSize, worldActor, worldActor.Length)) return false;
+            if (worldActor[0x13] != 1) continue;
+            var actor = new FieldPoint(BitConverter.ToInt32(worldActor, 0),
+                -(double)BitConverter.ToInt32(worldActor, 8), BitConverter.ToInt32(worldActor, 4));
+            if (Math.Abs(actor.Z - z) < 200 && player.PlanarDistance(actor) < 1200) obstacles.Add(actor);
+        }
+        return terrain.CanLeaveGarden(new FieldPoint(player.X, player.Y, z), yaw,
+            p => !obstacles.Exists(actor => actor.PlanarDistance(p) < 192)) &&
+            memory.Dword(GroundHeight, out uint height) && unchecked((int)height) == z;
     }
 
     private void AddTimeCompressionPortals(List<FieldTarget> targets, WorldTerrain terrain)

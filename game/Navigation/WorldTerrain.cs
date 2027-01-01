@@ -72,8 +72,38 @@ internal sealed partial class WorldTerrain
 
     internal bool TryGardenLanding(FieldPoint point, out FieldPoint ground)
     {
-        return TrySurface(point, out ground, out Face surface) && surface.CanDisembark &&
+        return TrySurface(point, out ground, out Face surface) && (surface.Permissions & 0x82) == 0x82 &&
             Math.Abs(ground.Z - point.Z) <= 32;
+    }
+
+    // The native Garden exit test checks the hull and tries the party at
+    // eight headings, 700 units away. Both footprints include four edges.
+    // Require resident terrain here. The archive is for planning only.
+    internal bool CanLeaveGarden(FieldPoint origin, int yaw, Func<FieldPoint, bool> clear)
+    {
+        if (vehicle != 48 || !Fits(origin, 64, false) || !clear(origin)) return false;
+        for (int turn = 0; turn < 8; turn++)
+        {
+            double angle = (yaw + turn * 512) * Math.PI / 2048;
+            var spot = new FieldPoint(origin.X + Math.Floor(700 * Math.Cos(angle)),
+                origin.Y + Math.Floor(700 * Math.Sin(angle)), origin.Z);
+            if (Fits(spot, 32, true) && clear(spot)) return true;
+        }
+        return false;
+
+        bool Fits(FieldPoint center, int radius, bool walking)
+        {
+            return FitsAt(0, 0) && FitsAt(radius, 0) && FitsAt(-radius, 0) &&
+                FitsAt(0, radius) && FitsAt(0, -radius);
+
+            bool FitsAt(int dx, int dy)
+            {
+                var sample = new FieldPoint(center.X + dx, center.Y + dy, center.Z);
+                return IsResident(sample) &&
+                    TrySurface(sample, out var floor, out var face, walking: walking) &&
+                    (face.Permissions & 2) != 0 && Math.Abs(floor.Z - origin.Z) < 200;
+            }
+        }
     }
 
     internal bool TryPlayerGround(FieldPoint player, out FieldPoint ground)
@@ -86,7 +116,7 @@ internal sealed partial class WorldTerrain
         return TrySurface(player, out ground, out _, playerHeight: vehicle != 48);
     }
 
-    private bool TrySurface(FieldPoint point, out FieldPoint ground, out Face surface, bool playerHeight = false)
+    private bool TrySurface(FieldPoint point, out FieldPoint ground, out Face surface, bool playerHeight = false, bool walking = false)
     {
         ground = default;
         surface = default;
@@ -106,6 +136,7 @@ internal sealed partial class WorldTerrain
         double distance = double.PositiveInfinity;
         foreach (Face face in faces)
         {
+            if (vehicle == 48 && (face.Permissions & (walking ? 0x80 : 0x20)) == 0) continue;
             if (!face.TryHeight(local, out double height)) continue;
             // The walking model draws below the treetop mesh. The route still
             // uses the mesh height that the native terrain collision follows.
@@ -138,9 +169,61 @@ internal sealed partial class WorldTerrain
         return Math.Abs(previous - end.Z) <= 32;
     }
 
-    internal List<FieldPoint> FindRoute(FieldPoint start, FieldTarget target) =>
-        FindRoute(start, target.Location.Position, target.Approach,
+    internal List<FieldPoint> FindRoute(FieldPoint start, FieldTarget target)
+    {
+        var end = target.Location.Position;
+        if (target.Id == GardenTravel.Parked && vehicle is < 10 or 128)
+        {
+            if (target.CanConfirm) return new List<FieldPoint> { start };
+            if (start.PlanarDistance(end) <= 1500 && BoardingRoute(start, end) is { } path)
+                return path;
+        }
+        return FindRoute(start, end, target.Approach,
             target.StopAtInteractionRange ? target.InteractionDistance : 0, target.Waypoints);
+    }
+
+    // Contact with the hull can occur on a walkable triangle that forbids
+    // boarding. For example the southwest approach from Shumi is 0xf5,
+    // whereas the southeast side is 0xf7. Stay outside the hull until
+    // there is a clear approach with the transfer bit on both sides of
+    // the contact distance. The native contact slot still decides arrival.
+    private List<FieldPoint> BoardingRoute(FieldPoint start, FieldPoint hull)
+    {
+        double bearing = Math.Atan2(start.Y - hull.Y, start.X - hull.X);
+        bool Surface(double angle, int radius, out FieldPoint point, bool transfer)
+        {
+            var sample = new FieldPoint(hull.X + radius * Math.Cos(angle),
+                hull.Y + radius * Math.Sin(angle), hull.Z);
+            return TrySurface(sample, out point, out var face) && !face.Entrance &&
+                (!transfer || (face.Permissions & 2) != 0 && Math.Abs(point.Z - hull.Z) < 200);
+        }
+        bool Boardable(double angle) => Surface(angle, 560, out _, true) &&
+            Surface(angle, 640, out _, true) && Surface(angle, 720, out _, true);
+        if (Boardable(bearing)) return null;
+
+        var path = new List<FieldPoint>();
+        int best = 9;
+        List<FieldPoint> route = null;
+        foreach (int side in new[] { 1, -1 })
+        {
+            path.Clear();
+            var from = start;
+            for (int i = 1; i < best; i++)
+            {
+                double angle = bearing + side * i * Math.PI / 8;
+                if (!Surface(angle, 824, out var next, false) || !Traversable(from, next)) break;
+                // Avoid stepping back through a town gate while circling.
+                if (!TrySurface(FieldPoint.Between(from, next, .5), out _, out var middle) ||
+                    middle.Entrance) break;
+                path.Add(next);
+                from = next;
+                if (!Boardable(angle) || !Traversable(next, hull)) continue;
+                best = i;
+                route = new List<FieldPoint>(path) { hull };
+            }
+        }
+        return route;
+    }
 
     internal List<FieldPoint> FindRoute(FieldPoint start, FieldPoint end, FieldPoint? approach = null,
         double stopWithin = 0, FieldPoint[] waypoints = null)
@@ -330,7 +413,8 @@ internal sealed partial class WorldTerrain
         }
         var ground = new List<Face>();
         int flagOffset = vehicle == 50 ? 14 : 15;
-        byte passableMask = Mask;
+        // Garden pilots also need the walking layer at the disembark point.
+        byte passableMask = vehicle == 48 ? (byte)0xa0 : Mask;
         for (int index = 0; index < faces; index++)
         {
             int at = 16 * index;
@@ -339,7 +423,7 @@ internal sealed partial class WorldTerrain
             if ((data[at + flagOffset] & passableMask) == 0 || data[at] >= vertices ||
                 data[at + 1] >= vertices || data[at + 2] >= vertices) continue;
             ground.Add(new Face(points[data[at]], points[data[at + 1]], points[data[at + 2]],
-                (data[at + 14] & 8) != 0, data[at + 13] < 6, (data[at + 15] & 0x82) == 0x82, data[at + 13]));
+                (data[at + 14] & 8) != 0, data[at + 13] < 6, data[at + 15], data[at + 13]));
         }
         return ground;
     }
@@ -347,7 +431,7 @@ internal sealed partial class WorldTerrain
     private static double Wrap(double value, int span) => (value % span + span) % span;
 
     private readonly record struct Face(FieldPoint A, FieldPoint B, FieldPoint C, bool Entrance, bool Forest,
-        bool CanDisembark, byte GroundId)
+        byte Permissions, byte GroundId)
     {
         internal bool TryHeight(FieldPoint point, out double height)
         {

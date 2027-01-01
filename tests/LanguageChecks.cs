@@ -61,6 +61,11 @@ internal static class LanguageChecks
             check(sink.Interrupt && sink.Last.Contains(table["speech"]["Story"]) &&
                 !sink.Last.Contains("Fire Cavern") && sink.Last.EndsWith("12. “Story.”") &&
                 catalog.Translate("Speech language") != "Speech language", lang + " navigation and quoted dialogue");
+            check(new[] { "Vehicles", "Stopping within boarding range.", "Press Confirm to board.",
+                "Balamb shore", "Shumi Village landing", "Trabia Garden landing",
+                "Near the landing. Move a little farther onto land.", "You can get off here. Press Confirm." }
+                .All(key => catalog.Translate(key) == table["speech"][key] && catalog.Translate(key) != key),
+                lang + " vehicles, boarding and landing speech");
             check(catalog.Translate("Places") == table["speech"]["Places"] &&
                 catalog.Translate("Junk shop. Next exit. Hotel street, 2.") ==
                     table["speech"]["Junk shop"] + ". " + table["speech"]["Next exit"] + ". " +

@@ -93,6 +93,10 @@ internal sealed class FieldSnapshot
     internal int WorldYaw;
     internal bool OnFoot = true;
     internal bool ExamCar;
+    internal bool PilotingGarden;
+    internal bool? CanLeaveGarden;
+    internal byte[] Occupation, GateTalk;
+    internal int GateStep = -1;
     internal bool BellInReach;
     internal bool GalleryClockVisible;
     internal int ChicobosInView;
@@ -438,6 +442,21 @@ internal sealed partial class FieldReader
             if (field == 243 && costume != 2)
                 targets.RemoveAll(t => t.Kind == CueKind.Exit && t.Script == 56);
         }
+        byte[] occupation = null, gateTalk = null;
+        int gateStep = -1;
+        if (stage == 750 && field is >= 103 and <= 128)
+        {
+            // The hotel order, fishing clue, visit to Ma and dog chase
+            // all share a single story value. Never infer them from visits.
+            var flags = new byte[9];
+            if (memory.Read(StoryProgress + (641 - 256), flags, flags.Length)) occupation = flags;
+            if (field == 107)
+            {
+                var talks = new byte[2];
+                if (memory.Read(StoryProgress + (1024 - 256), talks, talks.Length)) gateTalk = talks;
+                if (memory.Byte(StoryProgress + (1030 - 256), out byte step)) gateStep = step;
+            }
+        }
         byte[] gardenTalk = null;
         if (field == 702 && stage == 321)
         {
@@ -488,6 +507,9 @@ internal sealed partial class FieldReader
             LeftHatch = excavation && memory.Byte(LagunaExcavationFlags, out byte left) ? left : -1,
             RightHatch = excavation && memory.Byte(PandoraRightDoorFlags, out byte right) ? right : -1,
             DormitoryCostume = costume,
+            Occupation = occupation,
+            GateStep = gateStep,
+            GateTalk = gateTalk,
             HiddenRunner = hiddenRunner,
             // Station script 68 sells the ticket.
             TicketBought = field == 127 && stage == 205 && memory.Byte(StoryProgress + (661 - 256), out byte ticket)
@@ -2598,6 +2620,14 @@ internal sealed partial class FieldReader
                 _ => null
             };
             int nextField = -1;
+            // The lift uses one active line with two conditional MAPJUMPs.
+            // W84 identifies which side the player actually boarded from.
+            if (field == 936 && entity == 77 &&
+                memory.Word(StoryProgress - (256 - 84), out ushort from) && from is 937 or 941 or 945)
+            {
+                nextField = from == 945 ? 937 : 945;
+                (label, kind) = (ExitName(field, (ushort)nextField), CueKind.Exit);
+            }
             // domt1_1 disables ordinary map jumps. Its active ljl line
             // branches to several versions of town in script 93. During
             // the evacuation the far end of the deck leads to Central Square.
@@ -3547,6 +3577,10 @@ internal sealed partial class FieldReader
         (934, 933) => "Dome entrance",
         (934, 945) => "Dome and elevator",
         (945, 936) => "Elevator",
+        (936, 945) => "Dome and elevator",
+        (936, 937) => "Village entrance",
+        (937, 936) => "Elevator",
+        (939, 938) => "Hotel",
         (937, 938) => "Hotel",
         (938, 939) => "Hotel room",
         (935 or 937 or 944, 943) => "Village path",

@@ -23,10 +23,12 @@ internal sealed class GameNavigation
     private readonly DolletChase chase = new();
     private readonly NavigationKeys keyboard = new(KeyIsDown);
     private readonly HashSet<NavigationAction> loggedKeys = new();
-    private static readonly string[] Groups = { "All targets", "Exits", "People", "Objects", "Story", "Regions", "Places" };
+    private static readonly string[] Groups = { "All targets", "Exits", "People", "Objects", "Story", "Regions", "Places", "Vehicles" };
     private const int StoryGroup = 4;
     internal const int RegionGroup = 5;
     internal const int PlacesGroup = 6;
+    internal const int VehicleGroup = 7;
+    private bool landingHint;
     private string selectedPlace;
     private FieldTarget region;
     private uint regionMode;
@@ -34,9 +36,16 @@ internal sealed class GameNavigation
     // Preserve Home / LT + Left from All for Story, in fields and on the map.
     internal static int NextGroup(int current, bool previous, bool world, bool city = false)
     {
-        if (world || city)
+        if (world)
         {
-            int extra = world ? RegionGroup : PlacesGroup;
+            if (current == 3 && !previous || current == RegionGroup && previous) return VehicleGroup;
+            if (current == VehicleGroup) return previous ? 3 : RegionGroup;
+            if (current == RegionGroup) return StoryGroup;
+            if (current == StoryGroup && previous) return RegionGroup;
+        }
+        else if (city)
+        {
+            const int extra = PlacesGroup;
             if (current == 3 && !previous || current == StoryGroup && previous) return extra;
             if (current == extra) return previous ? 3 : StoryGroup;
         }
@@ -228,7 +237,7 @@ internal sealed class GameNavigation
         keyboard.Reset();
         int from = field;
         field = id;
-        if (id != -2 && group == RegionGroup) group = 0;
+        if (id != -2 && group is RegionGroup or VehicleGroup) group = 0;
         announcedDrive = false;
         driveStart = null;
         lastTurn = null;
@@ -304,6 +313,10 @@ internal sealed class GameNavigation
                 selectedStory = frame.StoryProgress;
             else ResetSelection();
         }
+        // A successful manual boarding or disembarkation changes the target
+        // set while keeping the world field. Retire the finished selection.
+        if (frame.Id == -2 && (frame.OnFoot && GardenTravel.Landing(selected) ||
+            frame.PilotingGarden && selected == GardenTravel.Parked)) ResetSelection();
         if (walking != null && (menus?.CanBrowseNavigation != true || !frame.OnFoot)) EndWalk();
         hasControl = true;
         if (!frame.ExamCar)
@@ -485,6 +498,7 @@ internal sealed class GameNavigation
                 1 => target.Kind == CueKind.Exit,
                 2 => target.Kind == CueKind.Person,
                 3 => target.Kind == CueKind.Object,
+                VehicleGroup => frame.Id == -2 && target.Id is 661 or GardenTravel.Parked,
                 _ => false
             })
             .OrderBy(target => frame.Player.Position.Distance(target.Location.Position))
@@ -643,6 +657,7 @@ internal sealed class GameNavigation
             }
             guiding = true;
             routeBlocked = false;
+            landingHint = false;
             beaconDue = 0;
             lastTurn = null;
             Speak("Beacon on. " + frame.SpokenLabel(target) + "." +
@@ -782,6 +797,17 @@ internal sealed class GameNavigation
             return;
         }
 
+        bool landing = frame.PilotingGarden && GardenTravel.Landing(target.Id);
+        if (landing && frame.CanLeaveGarden == true && GardenTravel.NearLanding(frame.Player.Position, target))
+        {
+            // One short notification per guidance request. A new press of
+            // Guide rechecks the ground even if the player never left.
+            guiding = routeBlocked = false;
+            audio.Stop(BeaconVoice);
+            audio.PlayTriggerCue(true);
+            Speak("You can get off here. Press Confirm.");
+            return;
+        }
         if (walking?.PassedPassage(frame, target) == true)
         {
             ResetSelection();
@@ -903,6 +929,17 @@ internal sealed class GameNavigation
         else if (walking?.Pursuing != true && !ActorFollow.CardRunner(frame.Id, target.Script, target.ActorModel) &&
             remaining <= (walking != null && target.InteractionDistance < 24 ? 14 : 3) && target.Kind != CueKind.Exit && !target.CrossOnContact)
         {
+            if (landing)
+            {
+                // Proximity alone cannot authorize a landing. Keep sampling
+                // while the pilot moves off the edge of a blocked patch.
+                audio.Stop(BeaconVoice);
+                // The selection was made after this frame was sampled.
+                if (frame.CanLeaveGarden == null) return;
+                if (!landingHint) Speak("Near the landing. Move a little farther onto land.");
+                landingHint = true;
+                return;
+            }
             Arrive(frame, target);
             return;
         }
