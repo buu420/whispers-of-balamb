@@ -13,6 +13,14 @@ internal static class StoryNavigation
 
     internal static string SceneCrossing(int field, int script, int stage) => (field, script, stage) switch
     {
+        // The return from the platform uses a touch script (+3), not the
+        // ordinary doorway script (+5) read by TryReadScriptedExit.
+        (474, 96, 1750) => "Laboratory entrance",
+        (669, 28, 395) => "Follow Ellone to the pub",
+        (669, 36, 395) => "Start the patrol",
+        (665, 30, 395) => "Patrol to the end of the street",
+        (667, 25, 395) => "Return along the village trail",
+        (644, 17, 395) => "Continue across the crossroads",
         (107, 114, 750) => "Approach the gas pump",
         (107, 106, 750) => "Pass the guard",
         (104, 81, 205) => "Board the Timber train",
@@ -39,6 +47,7 @@ internal static class StoryNavigation
         var result = new List<FieldTarget>();
         int field = frame.Id, story = frame.StoryProgress;
         if (story < 0) return result;
+        if (LagunaStory.TryStory(frame, preferred, result)) return result;
         if (GardenTravel.TryStory(frame, preferred, result)) return result;
         if (GardenNavigation.TryStory(frame, result)) return result;
         if (DelingMission.TryStory(frame, preferred, result)) return result;

@@ -21,7 +21,10 @@ internal static class NavigationSpeech
         if (frame.Id == 735 && target.Id == 417 || frame.Id == 762 && target.Script == 62 ||
             frame.Id is 686 or 702 && target.Id == GardenNavigation.Floor)
             return "Auto-walk. " + target.Label + ".";
-        if (target.StoryOnly && (target.ArrivalLabel != null || frame.Id is 104 or 264 or 265 or 717 or 919))
+        if (frame.Id == 950 && frame.StoryProgress == 1220 && target.Script == 52)
+            return "Auto-walk. " + target.Label + ".";
+        if (target.StoryOnly && (LagunaStory.Winhill(frame.Id) || frame.Id == 473 ||
+            target.ArrivalLabel != null || frame.Id is 104 or 264 or 265 or 717 or 919))
             return "Auto-walk. " + target.Label + ".";
         string action = (frame.Id, frame.StoryProgress, target.Label) switch
         {
@@ -52,11 +55,16 @@ internal static class NavigationSpeech
         return "Auto-walk to " + frame.SpokenLabel(target) + ". " + action;
     }
 
-    internal static string Arrival(FieldSnapshot frame, FieldTarget target)
+    internal static string Arrival(FieldSnapshot frame, FieldTarget target, bool walked = false)
     {
         // A Story instruction can be a sentence. On arrival, use the
         // actual person's or object's name for the interaction prompt.
         string text = "Reached " + (target.ArrivalLabel ?? frame.SpokenLabel(target)) + ".";
+        if (LagunaStory.Bed(frame, target))
+            return text + (walked ? " Press Confirm." : " Face up, then press Confirm.");
+        if (frame.Id == 950 && frame.StoryProgress == 1220 && target.Script == 52 ||
+            frame.Id == 473 && frame.StoryProgress == 1750 && target.Script is 133 or 152)
+            return target.Label.TrimEnd('.') + ".";
         if (frame.Id == -2 && target.Id == GardenTravel.Parked && target.CanConfirm)
             return text + " Press Confirm to board.";
         if (DelingMission.CrossingHint(frame, target) is string hint)

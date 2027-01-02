@@ -31,6 +31,16 @@ internal sealed class AutoWalk
     internal static bool ChaseRunner(FieldSnapshot frame, FieldTarget target) =>
         target.Kind == CueKind.Person && ActorFollow.CardRunner(frame.Id, target.Script, target.ActorModel);
 
+    // At the right side of Laguna's bed the native press line faces
+    // screen-up. Finish with a short turn, leaving Confirm to the player.
+    private long? bedTurnUntil;
+    internal bool TurningToBed(FieldSnapshot frame, FieldTarget target, long now)
+    {
+        if (!LagunaStory.Bed(frame, target)) return false;
+        bedTurnUntil ??= now + 96;
+        return now < bedTurnUntil.Value;
+    }
+
     private long? lastInRange;
     internal bool AnnounceCardWindow(bool inRange, long now)
     {

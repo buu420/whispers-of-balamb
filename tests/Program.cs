@@ -11,6 +11,7 @@ GunbladeChecks.Run(Check);
 RankChecks.Run(Check);
 AutoWalkChecks.Run(Check);
 StoryChecks.Run(Check);
+LagunaChecks.Run(Check);
 CeremonyChecks.Run(Check);
 TimberChecks.Run(Check);
 DelingChecks.Run(Check);

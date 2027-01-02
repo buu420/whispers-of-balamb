@@ -72,6 +72,7 @@ internal sealed class FieldSnapshot
     internal List<FieldObstacle> Obstacles;
     internal List<FieldTarget> Targets;
     internal int StoryProgress = -1;
+    internal int LagunaStep = -1;
     internal int TrainStep = -1;
     internal bool TrainCrossed;
     internal int ResidenceTalk = -1;
@@ -508,6 +509,13 @@ internal sealed partial class FieldReader
             Excavation = excavation && memory.Byte(LagunaExcavationFlags - 1, out byte puzzles) ? puzzles : -1,
             LeftHatch = excavation && memory.Byte(LagunaExcavationFlags, out byte left) ? left : -1,
             RightHatch = excavation && memory.Byte(PandoraRightDoorFlags, out byte right) ? right : -1,
+            LagunaStep = (stage, field) switch
+            {
+                (395, _) when LagunaStory.Winhill(field) && memory.Byte(WinhillPatrolProgress, out byte patrol) => patrol,
+                (1750, 470 or 473 or 474) when memory.Word(FieldSequenceProgress, out ushort prison) => prison,
+                (1750, 526 or 529 or 531) when memory.Byte(EstharLabConsoleState, out byte console) => console,
+                _ => -1
+            },
             DormitoryCostume = costume,
             Occupation = occupation,
             GateStep = gateStep,
@@ -986,12 +994,23 @@ internal sealed partial class FieldReader
             if (!follower && actors[offset + 0x24C] == 0 && collisionRadius is > 0 and <= 1024)
                 obstacles.Add(new FieldObstacle(id, point.Position, collisionRadius));
 
+            // Hei1 and Hei2 advance the scene on contact, not on Confirm.
+            if (field == 473 && model == 6 && entity is 133 or 152 &&
+                memory.Word(StoryProgress, out ushort prisonStory) && prisonStory == 1750 &&
+                memory.Word(FieldSequenceProgress, out ushort guardStep) && guardStep == (entity == 133 ? 1000 : 1001))
+            {
+                if (actors[offset + 0x249] == 0 && actors[offset + 0x24C] == 0 && collisionRadius is > 0 and <= 1024)
+                    targets.Add(new FieldTarget(id, "Approach the guard", CueKind.Person, point,
+                        Math.Max(4, collisionRadius - 8)) { InteractionActor = -1, StoryOnly = true });
+                continue;
+            }
+
             if ((field, model, entity) == (950, 10, 52))
             {
                 // The dragon starts the battle on contact after the player returns from the save point.
                 if (actors[offset + 0x249] == 0 && collisionRadius is > 0 and <= 1024 &&
                     memory.Word(StoryProgress, out ushort rubyStory) && rubyStory == 1220)
-                    targets.Add(new FieldTarget(id, "Ruby Dragon. Walk closer.", CueKind.Person, point,
+                    targets.Add(new FieldTarget(id, "Ruby Dragon. Walk closer", CueKind.Person, point,
                         Math.Max(4, collisionRadius - 8)));
                 continue;
             }
@@ -2251,6 +2270,8 @@ internal sealed partial class FieldReader
                 waypoints = GardenNavigation.Turns(field, destination, player.Position);
             else if (field is 720 or 741 or 742)
                 waypoints = DelingNavigation.StreetTurns(field, destination, index, player.Position);
+            else if ((field, destination, stage) == (669, 654, 395))
+                waypoints = LagunaStory.PubSteps(player.Position);
             else if ((field, destination) == (717, 736))
                 waypoints = HotelBarTurn(player.Position);
             else if ((field, destination, stage) == (893, 892, 270))
@@ -3540,7 +3561,9 @@ internal sealed partial class FieldReader
         (420, 431) or (458, 431) => "Shopping mall",
         (431, 420) => "City center",
         (431, 458) => "Road north of the shopping mall",
-        (434, 528) => "Laboratory entrance",
+        (949, 950) => "Ruby Dragon",
+        (526, 531) => "Return lift",
+        (531, 526) or (434, 528) => "Laboratory entrance",
         (524, 530) => "Laboratory lift",
         (530, 524) => "Dr. Odine's laboratory",
         (545, 541) => "Lunar Gate entrance",

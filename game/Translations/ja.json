@@ -1,5 +1,12 @@
 {
   "speech": {
+    "Face up, then press Confirm": "上を向いてから決定を押してください",
+    "Follow Ellone to the pub": "エルオーネを追ってパブへ",
+    "Start the patrol": "パトロールを開始",
+    "Patrol to the end of the street": "通りの突き当たりまでパトロール",
+    "Return along the village trail": "村の小道を戻る",
+    "Continue across the crossroads": "交差点を渡る",
+    "Approach the guard": "警備兵に近づく",
     "Balamb Island": "バラム島",
     "Centra": "セントラ",
     "Ocean": "海洋",

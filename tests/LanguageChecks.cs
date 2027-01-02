@@ -74,6 +74,13 @@ internal static class LanguageChecks
                 table["speech"]["Centra"] + ". " + table["speech"]["Centra Ruins landing"] + ".") &&
                 catalog.Translate(WorldPlaces.Encounter).EndsWith(table["speech"]["Galbadia Garden near Edea's house"]),
                 lang + " world Places and post-Trabia encounter");
+            foreach (string cue in new[] { "Follow Ellone to the pub", "Start the patrol",
+                "Patrol to the end of the street", "Return along the village trail",
+                "Continue across the crossroads", "Approach the guard" })
+                check(catalog.Translate(cue) == table["speech"][cue] && catalog.Translate(cue) != cue,
+                    lang + " Laguna Story cue " + cue);
+            check(catalog.Translate("Reached Bed. Face up, then press Confirm.").Contains(
+                table["speech"]["Face up, then press Confirm"]), lang + " Winhill bed direction");
             check(catalog.Translate("Places") == table["speech"]["Places"] &&
                 catalog.Translate("Junk shop. Next exit. Hotel street, 2.") ==
                     table["speech"]["Junk shop"] + ". " + table["speech"]["Next exit"] + ". " +

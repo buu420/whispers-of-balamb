@@ -1,12 +1,12 @@
 # Whispers of Balamb
 
-Version 0.1.246 Beta adds screen reader support to **Final Fantasy VIII Remastered** on Windows and Linux through Steam Proton. Use the [Steam edition](https://store.steampowered.com/app/1026680/) in English, French, German, Italian or Spanish, build 8131267.
+Version 0.1.247 Beta adds screen reader support to **Final Fantasy VIII Remastered** on Windows and Linux through Steam Proton. Use the [Steam edition](https://store.steampowered.com/app/1026680/) in English, French, German, Italian or Spanish, build 8131267.
 
-[Download the Windows installer ZIP](https://github.com/buu420/whispers-of-balamb/releases/download/v0.1.246/WhispersOfBalamb-v0.1.246-beta-windows.zip) · [All downloads and checksums](https://github.com/buu420/whispers-of-balamb/releases/tag/v0.1.246) · [Report an issue](https://github.com/buu420/whispers-of-balamb/issues)
+[Download the Windows installer ZIP](https://github.com/buu420/whispers-of-balamb/releases/download/v0.1.247/WhispersOfBalamb-v0.1.247-beta-windows.zip) · [All downloads and checksums](https://github.com/buu420/whispers-of-balamb/releases/tag/v0.1.247) · [Report an issue](https://github.com/buu420/whispers-of-balamb/issues)
 
 ## Choose one installation method
 
-On Linux, follow the [Proton and Linda setup instructions](https://github.com/buu420/whispers-of-balamb/blob/v0.1.246/LINUX.md#install).
+On Linux, follow the [Proton and Linda setup instructions](https://github.com/buu420/whispers-of-balamb/blob/v0.1.247/LINUX.md#install).
 
 On Windows, close the game and its launcher. The game needs the [Windows x86 .NET 9 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/9.0) and the launcher needs .NET Framework 4.8. Choose **x86** even on a 64-bit PC. No separate installation of Reloaded II, Prism or narration is necessary.
 
@@ -28,10 +28,10 @@ Install through Accessibility Mod Manager for Linux 2.0.20 or newer. It selects 
 
 1. Start the game once from Steam and quit, so Proton creates its prefix. Close Steam if the manager asks.
 2. Set up Linda's services in the game's prefix once: `linda --setup-wine --wine-prefix "<Steam library>/steamapps/compatdata/1026680/pfx"`.
-3. In Steam, add Linda's variables in front of `%command%` in the game's launch options (see [Linux support](https://github.com/buu420/whispers-of-balamb/blob/v0.1.246/LINUX.md)). The manager keeps them when it adds its own launch text.
+3. In Steam, add Linda's variables in front of `%command%` in the game's launch options (see [Linux support](https://github.com/buu420/whispers-of-balamb/blob/v0.1.247/LINUX.md)). The manager keeps them when it adds its own launch text.
 4. In the manager, enable the buu420 catalog and Beta releases, find **Whispers of Balamb (Beta)** and choose Install. Start Linda, then the game from Steam.
 
-The manager removes the mod and its launch text when you uninstall. The original launcher is never changed. Requirements and what has been tested are in [Linux support](https://github.com/buu420/whispers-of-balamb/blob/v0.1.246/LINUX.md).
+The manager removes the mod and its launch text when you uninstall. The original launcher is never changed. Requirements and what has been tested are in [Linux support](https://github.com/buu420/whispers-of-balamb/blob/v0.1.247/LINUX.md).
 
 Setup checks the original game and launcher and stops on conflicting files. If another mod owns dinput8.dll, keep a backup and resolve the conflict first. The Japanese executable and the non-remastered PC edition are unsupported.
 
@@ -78,6 +78,10 @@ In the **Tomb of the Unknown King**, you can also use **Places**. From All targe
 During the **Deling City assassination mission**, check **Story** again after changing teams, crossing a room or using an object. In the study, take a glass before examining the statue. In the sewers the same background can represent different passages. Follow the next Story target for your bank and floor. Grated doors are labeled by position. Press Confirm at a grate. At a ladder or wheel, hold Confirm and move in the direction you hear. On a ladder use Up or Down to climb, including after a screen change. After the rifle scene, the gate team needs the full sewer circuit. Lowering the folded ladder opens a shortcut from the mansion side. At the gateway, climb to the top floor and operate the switch when prompted.
 
 For the student ID, follow Story to a party member at the station, then to the mansion guard. After he gives you the map, Story leads out of town. In the tomb, inspect the sword at the first junction and remember the student ID. When the inscription appears, Story prioritizes the return trip. After loading a save, both directions are available on the world map because the game does not record whether you read the sword. At the guard, choose **Ready to answer** and follow the game's digit prompts.
+
+In **Laguna’s Winhill dream**, use **Story** at each stop. From All targets, press **Home** once, then **Page Down**. On a controller, hold **LT / L2** and press **D-pad Left** once, then **D-pad Down**. Follow Ellone to the pub and speak to Kiros. You can ask questions before choosing **Let’s talk later...** to start work. Check Story again after each conversation or battle. On patrol, walk through the marked spots. After your report, talk to Raine and return to the bed in the vacant house. Auto-walk turns you toward the bed. With the beacon, face up. Press Confirm and choose Rest when ready.
+
+In **Trabia Canyon**, if you take the break before the battle, Story guides you back from the save point to the dragon. In **Esthar**, use Story again after each conversation with the guards or prisoners and each pass beside Dr. Odine. Follow the lifts, check Story after using each panel and return downstairs once the lock opens. You choose the dialogue options and operate the controls yourself.
 
 On the **world map**, use **Places** to hear destinations grouped by continent. From **All targets**, press **Home** four times or hold **LT / L2** and press **D-pad Left** four times. Use **Page Down / Page Up** or the held trigger and **D-pad Down / Up** to browse. You hear the continent first, for example “Centra. Centra Ruins landing.” **Regions** still lists terrain and local area pairs.
 

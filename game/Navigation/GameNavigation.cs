@@ -64,6 +64,7 @@ internal sealed class GameNavigation
     private readonly Dictionary<int, long> due = new();
     private readonly HashSet<CueKind> logged = new();
     private int field = -1, loggedField = -1, selected = -1, group;
+    private int selectedLagunaStep = -1;
     private int selectedStory = -1, selectedScript = -1, selectedPassage = -1;
     private bool hasControl, guiding, routeBlocked, loggedPadOpen, loggedPadCommand;
     private bool announcedBell, announcedGalleryClock;
@@ -318,6 +319,8 @@ internal sealed class GameNavigation
             ResetSelection();
         if (frame.TrainCrossed && selected == 500 && selectedScript == (frame.Id == 902 ? 99 : 83))
             ResetSelection();
+        if (group == StoryGroup && selected >= 0 && selectedLagunaStep != frame.LagunaStep)
+            ResetSelection();
         if (group == StoryGroup && selected >= 0 && selectedStory != frame.StoryProgress)
         {
             if (StoryNavigation.SameForestExit(frame, selectedStory, selected, selectedScript) ||
@@ -498,6 +501,7 @@ internal sealed class GameNavigation
         selectedPlace = target.Place;
         selected = target.Id;
         selectedStory = frame.StoryProgress;
+        selectedLagunaStep = frame.LagunaStep;
         selectedPassage = frame.TombPassage;
         selectedScript = target.Script;
         follow = target.Kind == CueKind.Person && target.ActorModel >= 0 && target.Script >= 0
@@ -746,10 +750,11 @@ internal sealed class GameNavigation
 
     private void Arrive(FieldSnapshot frame, FieldTarget target)
     {
+        bool walked = walking != null;
         EndWalk();
         guiding = routeBlocked = false;
         audio.Stop(BeaconVoice);
-        Speak(NavigationSpeech.Arrival(frame, target));
+        Speak(NavigationSpeech.Arrival(frame, target, walked));
     }
 
     private void LogDormitoryWalk(FieldSnapshot frame, FieldTarget target, string state)
@@ -948,6 +953,11 @@ internal sealed class GameNavigation
         else if (walking?.Pursuing != true && !ActorFollow.CardRunner(frame.Id, target.Script, target.ActorModel) &&
             remaining <= (walking != null && target.InteractionDistance < 24 ? 14 : 3) && target.Kind != CueKind.Exit && !target.CrossOnContact)
         {
+            if (walking?.TurningToBed(frame, target, now) == true)
+            {
+                Drive(frame.Id, AutoWalk.Direction(0), now);
+                return;
+            }
             if (landing)
             {
                 // Proximity alone cannot authorize a landing. Keep sampling
