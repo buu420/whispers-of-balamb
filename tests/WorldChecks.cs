@@ -90,10 +90,12 @@ internal static class WorldChecks
                 "A car cannot take the pedestrian route");
             check(GameNavigation.NextGroup(0,true,true)==4 &&
                 GameNavigation.NextGroup(4,true,true)==GameNavigation.RegionGroup &&
-                GameNavigation.NextGroup(3,false,true)==GameNavigation.VehicleGroup &&
+                GameNavigation.NextGroup(3,false,true)==GameNavigation.PlacesGroup &&
+                GameNavigation.NextGroup(GameNavigation.PlacesGroup,true,true)==3 &&
+                GameNavigation.NextGroup(GameNavigation.PlacesGroup,false,true)==GameNavigation.VehicleGroup &&
                 GameNavigation.NextGroup(GameNavigation.VehicleGroup,false,true)==GameNavigation.RegionGroup &&
                 GameNavigation.NextGroup(GameNavigation.RegionGroup,true,true)==GameNavigation.VehicleGroup &&
-                GameNavigation.NextGroup(GameNavigation.VehicleGroup,true,true)==3 &&
+                GameNavigation.NextGroup(GameNavigation.VehicleGroup,true,true)==GameNavigation.PlacesGroup &&
                 GameNavigation.NextGroup(3,false,false)==4 && GameNavigation.NextGroup(4,true,false)==3,
                 "Regions is world-only and preserves the Story shortcut");
             FieldTarget Parked(FieldPoint p) => new(GardenTravel.Parked, "Balamb Garden", CueKind.Object,
@@ -107,6 +109,43 @@ internal static class WorldChecks
             mapFrame.Targets.Add(Parked(island));
             check(GameNavigation.Browse(mapFrame, GameNavigation.VehicleGroup).Count == 0 &&
                 GameNavigation.Browse(mapFrame, 4).Count == 0, "Garden across open water is excluded");
+            var ruins = new FieldTarget(613, "Centra Ruins", CueKind.Exit, new MeshLocation(gate,-1), 96);
+            mapFrame.Targets.Add(ruins);
+            mapFrame.Targets.Add(new FieldTarget(603, "Timber", CueKind.Exit, new MeshLocation(island,-1), 96));
+            var place = GameNavigation.Browse(mapFrame, GameNavigation.PlacesGroup).Single();
+            check(place.Label == "Centra. Centra Ruins" && place.Id == ruins.Id && place.Location.Equals(ruins.Location) &&
+                ruins.Label == "Centra Ruins", "Places uses the actual unloaded gate, excludes disconnected land and keeps Exits intact");
+            check(GardenTravel.ParkedPair(800,gate,gate) && GardenTravel.ParkedPair(765,gate,gate) &&
+                !GardenTravel.ParkedPair(800,gate,island) && !GardenTravel.ParkedPair(800,default,default) &&
+                !GardenTravel.ParkedPair(300,gate,gate) && !GardenTravel.ParkedPair(850,gate,gate),
+                "Remote Garden requires matching parked halves and a controllable chapter");
+            var encounter = new FieldTarget(721, "Galbadia Garden", CueKind.Exit, new MeshLocation(gate,-1),
+                3000, stopAtInteractionRange: true);
+            FieldTarget Site(int id, string name) => new(id, name, CueKind.Object, new MeshLocation(gate,-1), 48);
+            var pilot = new FieldSnapshot { Id = -2, StoryProgress = 800, PilotingGarden = true, OnFoot = false,
+                Player = mapFrame.Player, Targets = new() { Site(732,"Trabia Garden landing"), Site(742,"Centra Ruins landing"),
+                    Site(730,"Balamb shore"), encounter, Site(740,"Edea's House landing").ForStory("Hidden") } };
+            var ordered = WorldPlaces.Choices(pilot).ToArray();
+            check(ordered.Select(t => t.Id).SequenceEqual(new[] {730,742,721,732}) &&
+                ordered[1].Label == "Centra. Centra Ruins landing" && ordered[2].Label == WorldPlaces.Encounter &&
+                ordered[2].StopAtInteractionRange && ordered[2].InteractionDistance == 3000, "Continent groups retain trigger and landing identities");
+            check(WorldPlaces.Choices(pilot,730,-1).First().Id == 732 && WorldPlaces.Choices(pilot,732,1).First().Id == 730 &&
+                WorldPlaces.Choices(pilot,742,0).Single().Id == 742 && !WorldPlaces.Choices(pilot,747,0).Any(),
+                "Places wraps both ways and a missing selection never starts a different beacon");
+            check(GameNavigation.Browse(pilot,4).Single().Label == WorldPlaces.Encounter &&
+                WorldPlaces.AtOrphanage(new(-23410,63204,-1090)) && !WorldPlaces.AtOrphanage(new(49054,-58558,0)),
+                "After Trabia, point to the encounter, not the later disembarkation");
+            check(WorldPlaces.Place(Site(739,"Enclosed Forest landing")).Label == "Esthar. Enclosed Forest landing" &&
+                WorldPlaces.Place(Site(713,"Cactuar Island")).Label == "Esthar. Cactuar Island" &&
+                WorldPlaces.Place(Site(772,"Forest of Solitude landing")).Label == "Centra. Forest of Solitude landing" &&
+                WorldPlaces.Place(Site(771,"Basics Forest landing")).Label == "Trabia. Basics Forest landing",
+                "Garden and Ragnarok agree with the regional names and keep aircraft landings separate from encounters");
+            pilot.StoryProgress = 765;
+            check(GameNavigation.Browse(pilot,4).Single().Id == 732 && GardenTravel.Landing(742) &&
+                !GardenTravel.Landing(721) && !GardenTravel.Landing(771), "No early encounter or ship landing prompt");
+            check(WorldTerrain.NearestCopy(new(131000,-98300,0),new(-131000,98200,8)) == new FieldPoint(131144,-98408,8) &&
+                WorldTerrain.NearestCopy(new(-131000,98200,0),new(131000,-98300,1)) == new FieldPoint(-131144,98308,1),
+                "Crossing an ocean seam keeps the short bearing in both directions");
             var areas = new byte[768];
             areas[400] = 1;
             areas[401] = 2;
@@ -158,6 +197,44 @@ internal static class WorldChecks
             check(WorldRegions.Sector(new FieldPoint(27204,-27363,-454))==275 &&
                 WorldRegions.Key(0,3)==-1 && WorldRegions.Kind(34)==10 && WorldRegions.Kind(29)==0,
                 "Current sector wraps with the world and unlabelled terrain stays hidden");
+            // Two open-water blocks facing each other over the map
+            // boundary. Copy the flat test geometry, never game assets.
+            using (var update = new BinaryWriter(File.OpenWrite(file)))
+            {
+                var sector = land.Get(400, 0).ToArray();
+                for (int i = 0; i < 2; i++)
+                {
+                    sector[68 + 4 + i * 16 + 13] = 33;
+                    sector[68 + 4 + i * 16 + 14] = 0;
+                    sector[68 + 4 + i * 16 + 15] = 32;
+                }
+                foreach (int number in new[] { 384,415 })
+                {
+                    Array.Clear(sector, 4, 64);
+                    sector[number == 384 ? 4 : 16] = 68;
+                    update.BaseStream.Position = mesh + number * WorldArchive.SectorSize;
+                    update.Write(sector);
+                }
+            }
+            var ocean = WorldArchive.Open(root, null);
+            var east = new FieldPoint(130048,1024,0);
+            var west = new FieldPoint(-130048,1024,0);
+            check(ocean.TryPath(east,west,32,0,out var crossing) && crossing?.Count == 8 &&
+                ocean.TryPath(west,east,32,0,out var opposite) && opposite?.Count == 8 &&
+                !ocean.TryPath(west,east,128,0,out _), "Ocean grid wraps in both directions and excludes foot travel");
+            var ship = new WorldTerrain(null,new(),48,ocean,0);
+            check(ship.FindRoute(east,west)?.Single().X == 132096 &&
+                ship.FindRoute(west,east)?.Single().X == -132096, "The first beacon points across the nearby seam");
+            using (var update = new BinaryWriter(File.OpenWrite(file)))
+                for (int i = 0; i < 2; i++)
+                {
+                    update.BaseStream.Position = mesh + 384 * WorldArchive.SectorSize + 68 + 4 + i * 16 + 13;
+                    update.Write((byte)29);
+                }
+            var cliff = WorldArchive.Open(root,null);
+            check(!cliff.TryPath(east,west,32,0,out _) &&
+                !new WorldTerrain(null,new(),48,cliff,0).Traversable(east,WorldTerrain.NearestCopy(east,west)),
+                "Garden permission alone cannot turn a cliff into a beach");
             using (var truncated = File.OpenWrite(file)) truncated.SetLength(256);
             check(WorldArchive.Open(root,null) == null, "Truncated world data fails closed");
         }

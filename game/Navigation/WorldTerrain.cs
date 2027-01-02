@@ -157,12 +157,19 @@ internal sealed partial class WorldTerrain
         if (!TrySurface(start, out _, out Face previousFace)) return false;
         int samples = Math.Max(1, (int)Math.Ceiling(start.PlanarDistance(end) / SampleStep));
         double previous = start.Z;
+        bool leavingCliff = vehicle == 48 && archive?.NearCliff(start, events) == true;
         for (int sample = 1; sample <= samples; sample++)
         {
             FieldPoint point = FieldPoint.Between(start, end, sample / (double)samples);
             if (!TrySurface(new FieldPoint(point.X, point.Y, previous), out FieldPoint next, out Face nextFace) ||
+                vehicle == 48 && nextFace.GroundId == 29 && previousFace.GroundId != 29 ||
                 regionRoute && nextFace.Entrance && !previousFace.Entrance ||
                 !previousFace.Forest && !nextFace.Forest && Math.Abs(next.Z - previous) >= LandStepLimit) return false;
+            if (vehicle == 48 && archive != null && nextFace.GroundId is >= 31 and <= 34)
+            {
+                if (!archive.NearCliff(point, events)) leavingCliff = false;
+                else if (!leavingCliff || sample == samples) return false;
+            }
             previous = next.Z;
             previousFace = nextFace;
         }
@@ -225,9 +232,17 @@ internal sealed partial class WorldTerrain
         return route;
     }
 
+    // The sea continues across both edges. Keep every waypoint in the
+    // same local coordinates as the previous one, including for azimuth.
+    internal static FieldPoint NearestCopy(FieldPoint origin, FieldPoint point) =>
+        new(origin.X + Math.IEEERemainder(point.X - origin.X, XSpan),
+            origin.Y + Math.IEEERemainder(point.Y - origin.Y, YSpan), point.Z);
+
     internal List<FieldPoint> FindRoute(FieldPoint start, FieldPoint end, FieldPoint? approach = null,
         double stopWithin = 0, FieldPoint[] waypoints = null)
     {
+        if (vehicle == 48) archive?.Prepare(Mask, events, regionRoute);
+        if (vehicle is 48 or 50) end = NearestCopy(start, end);
         if (vehicle == 50) return new List<FieldPoint> { end };
         if (waypoints == null && approach is FieldPoint via) waypoints = new[] { via };
         if (waypoints is { Length: > 0 })
@@ -260,6 +275,28 @@ internal sealed partial class WorldTerrain
         }
         else if (Traversable(start, end)) return new List<FieldPoint> { end };
 
+        // The local radius search has a small exploration budget. For a
+        // far encounter, plan to its terrain with the full world graph,
+        // then trim the final leg where it enters the trigger radius.
+        if (vehicle == 48 && useRange && start.PlanarDistance(end) > contact + BlockUnits &&
+            archive != null && FindRoute(start, end) is { Count: > 0 } voyage)
+        {
+            var goal = voyage[^1];
+            int i = voyage.FindIndex(p => p.PlanarDistance(goal) <= contact);
+            var from = i == 0 ? start : voyage[i - 1];
+            var to = voyage[i];
+            for (int j = 0; j < 14; j++)
+            {
+                var mid = FieldPoint.Between(from, to, 0.5);
+                if (mid.PlanarDistance(goal) > contact) from = mid;
+                else to = mid;
+            }
+            voyage.RemoveRange(i, voyage.Count - i);
+            if (TryGround(to, out var stop, out _)) voyage.Add(stop);
+            else return null;
+            return voyage;
+        }
+
         if (!TryGridPoint(start, out FieldPoint origin) || !useRange && !TryGridPoint(end, out finish)) return null;
 
         if (archive != null && !useRange && start.PlanarDistance(end) > BlockUnits)
@@ -271,8 +308,9 @@ internal sealed partial class WorldTerrain
                 var leg = new List<FieldPoint> { origin };
                 FieldPoint at = origin;
                 bool blocked = false;
-                foreach (var step in steps)
+                foreach (var sample in steps)
                 {
+                    var step = vehicle == 48 ? NearestCopy(at, sample) : sample;
                     if (!TryGround(new FieldPoint(step.X, step.Y, at.Z), out var next, out _))
                     {
                         blocked = true;
@@ -281,6 +319,10 @@ internal sealed partial class WorldTerrain
                     if (!Traversable(at, next))
                     {
                         archive.ExcludeEdge(at, step);
+                        // A cliff often runs along many adjacent grid edges.
+                        // Check its neighbours now instead of rediscovering
+                        // the same obstruction one full ocean search at a time.
+                        if (vehicle == 48 && !regionRoute) CheckCoast(at);
                         blocked = true;
                     }
                     leg.Add(next);
@@ -288,8 +330,9 @@ internal sealed partial class WorldTerrain
                 }
                 if (leg.Count != steps.Count + 1) break;
                 if (blocked) continue;
-                if (!Traversable(at, end)) break;
-                leg.Add(end);
+                var last = vehicle == 48 ? NearestCopy(at, end) : end;
+                if (!Traversable(at, last)) break;
+                leg.Add(last);
                 return Shorten(start, leg);
             }
         }
@@ -326,6 +369,22 @@ internal sealed partial class WorldTerrain
         return null;
     }
 
+    private void CheckCoast(FieldPoint center)
+    {
+        for (int y = -2; y <= 2; y++)
+        for (int x = -2; x <= 2; x++)
+        {
+            var p = new FieldPoint(center.X + Grid * x, center.Y + Grid * y, center.Z);
+            if (!TryGround(p, out var from, out _)) continue;
+            foreach (var (dx, dy) in Moves)
+            {
+                var q = new FieldPoint(p.X + Grid * dx, p.Y + Grid * dy, from.Z);
+                if (TryGround(q, out var to, out _) && !Traversable(from, to))
+                    archive.ExcludeEdge(from, to);
+            }
+        }
+    }
+
     private static readonly (int X, int Y)[] Moves =
         { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
 
@@ -334,8 +393,9 @@ internal sealed partial class WorldTerrain
         result = default;
         double distance = double.PositiveInfinity;
         double x = Math.Round(point.X / Grid) * Grid, y = Math.Round(point.Y / Grid) * Grid;
-        for (int row = -1; row <= 1; row++)
-        for (int column = -1; column <= 1; column++)
+        int radius = vehicle == 48 && archive?.NearCliff(point, events) == true ? 3 : 1;
+        for (int row = -radius; row <= radius; row++)
+        for (int column = -radius; column <= radius; column++)
         {
             var candidate = new FieldPoint(x + column * Grid, y + row * Grid, point.Z);
             double remaining = point.PlanarDistance(candidate);

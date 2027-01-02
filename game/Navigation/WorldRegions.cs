@@ -113,6 +113,7 @@ internal sealed partial class WorldTerrain
         int selected = -1, int direction = 1)
     {
         bool flying = vehicle == 50;
+        if (vehicle == 48) archive?.Prepare(Mask, events, true);
         FieldPoint origin = player;
         if (archive == null || areas?.Length != 768 || !flying && !TryGridPoint(player, out origin)) yield break;
         var groups = archive.RegionSamples(origin, flying ? (byte)0 : Mask, events, areas);

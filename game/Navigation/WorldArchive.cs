@@ -95,6 +95,10 @@ internal sealed partial class WorldArchive
         (((int)Math.Round(point.X / 256) + Width / 2) & (Width - 1));
 
     private bool skipEntrances;
+    private byte[] cliffs;
+
+    internal bool NearCliff(FieldPoint point, byte flags) =>
+        movement == 0x20 && state == flags && cliffs != null && cliffs[Cell(point)] != 0;
 
     private void Raster(int column, int row, ReadOnlySpan<byte> block, byte mask, ushort[] coverage)
     {
@@ -106,6 +110,9 @@ internal sealed partial class WorldArchive
         {
             int face = 4 + i * 16;
             if (skipEntrances && (block[face + 14] & 8) != 0) continue;
+            // Garden movement bit 0x20 is set even on cliff walls. They
+            // can deflect the hull back out to sea. Route via a beach.
+            bool cliff = mask == 0x20 && block[face + 13] == 29;
             // Mask zero indexes only the Ragnarok landing surfaces.
             if (mask == 0 ? (block[face + 14] & 0x80) == 0 : (block[face + 15] & mask) == 0) continue;
             for (int v = 0; v < 3; v++)
@@ -125,12 +132,22 @@ internal sealed partial class WorldArchive
             {
                 int at = (row * 8 + y / 4) * Width + column * 8 + x / 4;
                 ushort sample = (ushort)(1 << ((y % 4) * 4 + x % 4));
-                if ((coverage[at] & sample) != 0) continue;
+                if (!cliff && (coverage[at] & sample) != 0) continue;
                 int a = (xs[1] - xs[0]) * (64 * y - ys[0]) - (ys[1] - ys[0]) * (64 * x - xs[0]);
                 int b = (xs[2] - xs[1]) * (64 * y - ys[1]) - (ys[2] - ys[1]) * (64 * x - xs[1]);
                 int c = (xs[0] - xs[2]) * (64 * y - ys[2]) - (ys[0] - ys[2]) * (64 * x - xs[2]);
                 if (a >= 0 && b >= 0 && c >= 0 || a <= 0 && b <= 0 && c <= 0)
                 {
+                    if (cliff)
+                    {
+                        // Give a turning hull space beside the cliff. Only
+                        // open water is padded, never the adjacent land.
+                        int center = ((row * 8 + (y + 2) / 4) % Height) * Width +
+                            (column * 8 + (x + 2) / 4) % Width;
+                        cliffs[center] = 1;
+                        for (int d = 0; d < Steps.Length; d++) cliffs[Neighbor(center, d)] = 1;
+                        continue;
+                    }
                     coverage[at] |= sample;
                     if (sample == 1 && (block[face + 14] & 8) == 0)
                         kinds[at] = WorldRegions.Kind(block[face + 13]);
@@ -139,17 +156,25 @@ internal sealed partial class WorldArchive
         }
     }
 
-    private static readonly int[] Steps = { -Width, Width, -1, 1, -Width-1, -Width+1, Width-1, Width+1 };
+    private static readonly (int X, int Y)[] Steps =
+        { (0,-1), (0,1), (-1,0), (1,0), (-1,-1), (1,-1), (-1,1), (1,1) };
+
+    private int Neighbor(int at, int d)
+    {
+        var (dx, dy) = Steps[d];
+        int x = at % Width + dx, y = at / Width + dy;
+        if ((uint)x < Width && (uint)y < Height) return y * Width + x;
+        if (movement != 0x20) return -1;
+        return ((y + Height) % Height) * Width + ((x + Width) % Width);
+    }
     private readonly int[] queue = new int[Width * Height];
     private readonly byte[] rejected = new byte[Width * Height];
     private int source = -1, visited;
 
-    // Build one tree for the party's grid position, shared by all destinations.
-    // The raster is optimistic. WorldTerrain still checks every leg and height.
-    internal bool TryPath(FieldPoint origin, FieldPoint finish, byte mask, byte flags,
-        out System.Collections.Generic.List<FieldPoint> path, bool avoidEntrances = false)
+    // Build the coast mask before snapping the start and destination
+    // to grid cells, including on the first press after boarding.
+    internal void Prepare(byte mask, byte flags, bool avoidEntrances)
     {
-        path = null;
         if (regions == null || movement != mask || state != flags || skipEntrances != avoidEntrances)
         {
             skipEntrances = avoidEntrances;
@@ -160,6 +185,7 @@ internal sealed partial class WorldArchive
             Array.Clear(rejected);
             Array.Clear(kinds);
             regions = new int[Width * Height];
+            cliffs = mask == 0x20 ? new byte[regions.Length] : null;
             var coverage = new ushort[regions.Length];
             for (int n = 0; n < 768; n++)
             {
@@ -171,7 +197,10 @@ internal sealed partial class WorldArchive
                     Raster(n % 32 * 4 + b % 4, n / 32 * 4 + b / 4, sector[at..], mask, coverage);
                 }
             }
-            if (mask == 0) return false;
+            if (mask == 0) return;
+            if (cliffs != null)
+                for (int i = 0; i < regions.Length; i++)
+                    if (cliffs[i] != 0 && kinds[i] == 10) coverage[i] = 0;
             // Each 256-unit cell stores a 4-by-4 mask at the native route
             // sample spacing. Reject shortcuts across a narrow river or cliff.
             for (int at = 0; at < regions.Length; at++)
@@ -180,14 +209,16 @@ internal sealed partial class WorldArchive
                 regions[at] = -1;
                 for (int d = 0; d < Steps.Length; d++)
                 {
-                    int next = at + Steps[d];
-                    if ((uint)next >= regions.Length || (coverage[next] & 1) == 0 ||
-                        Math.Abs(next % Width - at % Width) > 1)
+                    int next = Neighbor(at, d);
+                    if (next < 0 || (coverage[next] & 1) == 0)
                     {
                         rejected[at] |= (byte)(1 << d);
                         continue;
                     }
-                    int corner = Math.Min(at / Width, next / Width) * Width + Math.Min(at % Width, next % Width);
+                    // At a wrap the intermediate samples belong to the
+                    // last row or column, not the numerically smaller cell.
+                    int corner = (Steps[d].Y < 0 ? next : at) / Width * Width +
+                        (Steps[d].X < 0 ? next : at) % Width;
                     int samples = d switch
                     {
                         0 or 1 => 0x1110, 2 or 3 => 0x000e, 4 or 7 => 0x8420, _ => 0x2480
@@ -197,6 +228,16 @@ internal sealed partial class WorldArchive
             }
         }
 
+    }
+
+    // Build one tree for the party's grid position, shared by all destinations.
+    // The raster is optimistic. WorldTerrain still checks every leg and height.
+    internal bool TryPath(FieldPoint origin, FieldPoint finish, byte mask, byte flags,
+        out System.Collections.Generic.List<FieldPoint> path, bool avoidEntrances = false)
+    {
+        path = null;
+        Prepare(mask, flags, avoidEntrances);
+        if (mask == 0) return false;
         int start = Cell(origin), end = Cell(finish);
         if (regions[start] == 0 || regions[end] == 0) return false;
         if (start != source)
@@ -211,9 +252,9 @@ internal sealed partial class WorldArchive
                 int current = queue[i];
                 for (int d = 0; d < Steps.Length; d++)
                 {
-                    int next = current + Steps[d];
-                    if ((uint)next >= regions.Length || regions[next] != -1 ||
-                        (rejected[current] & (1 << d)) != 0 || Math.Abs(next % Width - current % Width) > 1) continue;
+                    if ((rejected[current] & (1 << d)) != 0) continue;
+                    int next = Neighbor(current, d);
+                    if (next < 0 || regions[next] != -1) continue;
                     regions[next] = current + 1;
                     queue[visited++] = next;
                 }
@@ -230,10 +271,14 @@ internal sealed partial class WorldArchive
     internal void ExcludeEdge(FieldPoint from, FieldPoint to)
     {
         int point = Cell(from);
-        int direction = Array.IndexOf(Steps, Cell(to) - point);
-        if (direction < 0) return;
-        rejected[point] |= (byte)(1 << direction);
-        source = -1;
+        int next = Cell(to);
+        for (int d = 0; d < Steps.Length; d++)
+        {
+            if (Neighbor(point, d) != next) continue;
+            rejected[point] |= (byte)(1 << d);
+            source = -1;
+            break;
+        }
     }
 
     internal ReadOnlySpan<byte> Get(int number, byte flags) =>

@@ -13,7 +13,14 @@ internal static class GardenTravel
     internal static bool Contact(uint slot, uint main, uint other) =>
         slot < 128 && main < 128 && (slot == main || slot == other);
 
-    internal static bool Landing(int id) => id is >= 730 and <= 741;
+    // A parked Garden can lose both visibility flags when facing away.
+    // Require the matching hull pair for a remote fix. A lone inactive
+    // model is not evidence that the Garden is parked here.
+    internal static bool ParkedPair(int story, FieldPoint a, FieldPoint b) =>
+        story is >= 750 and < 850 or >= 900 and < 1750 &&
+        a == b && (a.X != 0 || a.Y != 0) && Math.Abs(a.X) <= 131072 && Math.Abs(a.Y) <= 98304;
+
+    internal static bool Landing(int id) => id is >= 730 and <= 754;
 
     internal static bool NearLanding(FieldPoint player, FieldTarget destination) =>
         Landing(destination.Id) && player.PlanarDistance(destination.Location.Position) <= 640;
@@ -32,6 +39,11 @@ internal static class GardenTravel
                     // landing is the closer stop for the walk into Trabia.
                     AddLanding(732);
                     AddLanding(731);
+                }
+                else if (story == 800)
+                {
+                    if (frame.Targets.Find(t => t.Id == 721) is FieldTarget encounter)
+                        result.Add(encounter.ForStory(WorldPlaces.Encounter));
                 }
                 else if (story is 910 or 912 or 1310) AddLanding(740);
                 else return false;

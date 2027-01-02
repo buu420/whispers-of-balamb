@@ -70,6 +70,10 @@ internal static class LanguageChecks
                 "Near the landing. Move a little farther onto land.", "You can get off here. Press Confirm." }
                 .All(key => catalog.Translate(key) == table["speech"][key] && catalog.Translate(key) != key),
                 lang + " vehicles, boarding and landing speech");
+            check(catalog.Translate("Beacon on. Centra. Centra Ruins landing.").EndsWith(
+                table["speech"]["Centra"] + ". " + table["speech"]["Centra Ruins landing"] + ".") &&
+                catalog.Translate(WorldPlaces.Encounter).EndsWith(table["speech"]["Galbadia Garden near Edea's house"]),
+                lang + " world Places and post-Trabia encounter");
             check(catalog.Translate("Places") == table["speech"]["Places"] &&
                 catalog.Translate("Junk shop. Next exit. Hotel street, 2.") ==
                     table["speech"]["Junk shop"] + ". " + table["speech"]["Next exit"] + ". " +

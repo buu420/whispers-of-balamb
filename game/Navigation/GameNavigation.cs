@@ -38,8 +38,10 @@ internal sealed class GameNavigation
     {
         if (world)
         {
-            if (current == 3 && !previous || current == RegionGroup && previous) return VehicleGroup;
-            if (current == VehicleGroup) return previous ? 3 : RegionGroup;
+            if (current == 3 && !previous || current == VehicleGroup && previous) return PlacesGroup;
+            if (current == PlacesGroup) return previous ? 3 : VehicleGroup;
+            if (current == RegionGroup && previous) return VehicleGroup;
+            if (current == VehicleGroup) return RegionGroup;
             if (current == RegionGroup) return StoryGroup;
             if (current == StoryGroup && previous) return RegionGroup;
         }
@@ -258,7 +260,13 @@ internal sealed class GameNavigation
     {
         if (field != frame.Id) EnterZone(frame.Id, now);
         frame.SwordRead = menus?.SwordRead == true;
-        if (group == PlacesGroup)
+        if (group == PlacesGroup && frame.Id == -2)
+        {
+            selectedPlace = null;
+            if (selected >= 0 && (frame.Terrain?.RegionMode != regionMode || selectedStory != frame.StoryProgress))
+                ResetSelection();
+        }
+        else if (group == PlacesGroup)
         {
             if (!DelingNavigation.HasPlaces(frame))
             {
@@ -467,6 +475,8 @@ internal sealed class GameNavigation
             return region?.Id == selected && frame.Terrain?.RegionMode == regionMode ? region : null;
         if (group == PlacesGroup)
         {
+            if (frame.Id == -2)
+                return WorldPlaces.Place(frame.Targets.Find(t => t.Id == selected));
             var step = DelingNavigation.Place(frame, selectedPlace, selected);
             return step?.Id == selected && step.Script == selectedScript &&
                 (follow == null || follow.Matches(frame, step)) ? step : null;
@@ -483,7 +493,8 @@ internal sealed class GameNavigation
     private void Select(FieldSnapshot frame, FieldTarget target)
     {
         region = group == RegionGroup ? target : null;
-        if (region != null) regionMode = frame.Terrain.RegionMode;
+        if (region != null || group == PlacesGroup && frame.Id == -2)
+            regionMode = frame.Terrain.RegionMode;
         selectedPlace = target.Place;
         selected = target.Id;
         selectedStory = frame.StoryProgress;
@@ -495,7 +506,8 @@ internal sealed class GameNavigation
 
     internal static List<FieldTarget> Browse(FieldSnapshot frame, int category)
     {
-        if (category == PlacesGroup) return DelingNavigation.Places(frame);
+        if (category == PlacesGroup)
+            return frame.Id == -2 ? WorldPlaces.Choices(frame).ToList() : DelingNavigation.Places(frame);
         var choices = category == StoryGroup ? StoryNavigation.Targets(frame) :
             frame.Targets.Where(target => !target.StoryOnly && category switch
             {
@@ -623,6 +635,8 @@ internal sealed class GameNavigation
                 return;
             }
         }
+        else if (group == PlacesGroup && frame.Id == -2)
+            choice = WorldPlaces.Choices(frame, selected, direction).FirstOrDefault();
         else
         {
             var visible = Browse(frame, group);
@@ -972,7 +986,9 @@ internal sealed class GameNavigation
         }
         audio.Play(BeaconVoice, CueKind.Beacon, azimuth, 0.92);
         double metres = remaining / UnitsPerMetre;
-        beaconDue = frame.ExamCar ? now + 400 : now + 220 + (int)Math.Round(980 * metres / (metres + 6));
+        // At pilot speed a walking interval can overshoot a narrow beach.
+        beaconDue = now + (frame.ExamCar || frame.PilotingGarden ? 400 :
+            220 + (int)Math.Round(980 * metres / (metres + 6)));
         LogFirstCue(CueKind.Beacon, frame);
     }
 

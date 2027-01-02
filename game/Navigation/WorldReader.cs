@@ -120,7 +120,9 @@ internal sealed class WorldReader
         new("D-District Prison", new FieldPoint(-55197, -6354, -190), 350, 3900),
         new("Winhill west entrance", new FieldPoint(-51503, 6374, -385), 750, 3900),
         new("Winhill east entrance", new FieldPoint(-50954, 6287, -385), 750, 3900),
-        new("Centra Ruins", new FieldPoint(6232, 55268, -607)),
+        // Use the walkable northern lip of the warp. At the centre a
+        // second face overlaps the path more than 100 units above it.
+        new("Centra Ruins", new FieldPoint(6140, 55000, -493)),
         new("Edea's House", new FieldPoint(-29505, 70019, -258), 900),
         new("Shumi Village", new FieldPoint(12678, -83759, -877), 750, 3900),
         new("Trabia Garden", new FieldPoint(49054, -58558, -800), 750, 3900),
@@ -251,7 +253,8 @@ internal sealed class WorldReader
         bool onFoot = vehicle < 10 || vehicle == 128;
         FieldPoint? parkedGarden = onFoot
             ? ReadParkedVehicle(GardenSlot, 64, 65, terrain, requireDrawn: false) ??
-              ReadParkedVehicle(AlternateGardenSlot, 64, 65, terrain, requireDrawn: false)
+              ReadParkedVehicle(AlternateGardenSlot, 64, 65, terrain, requireDrawn: false) ??
+              RemoteGarden(story, terrain)
             : null;
         FieldPoint? parkedRagnarok = onFoot || ridingChocobo
             ? ReadParkedVehicle(RagnarokSlot, 1, 1, terrain)
@@ -263,7 +266,9 @@ internal sealed class WorldReader
             if (ridingChocobo && !supportsChocobo || story < firstStory || story >= endStory ||
                 !terrain.TryGround(location, out FieldPoint gate, out bool entrance) || requiresWarp && !entrance ||
                 Math.Abs(gate.Z - location.Z) > 32) continue;
-            int id = entranceIds + index;
+            // Keep the Ragnarok landings distinct from the live 720-722
+            // ship and Garden targets, including after a mode switch.
+            int id = vehicle == 50 && index >= 10 ? 760 + index : entranceIds + index;
             FieldPoint? approachShip = parkedRagnarok;
             bool trackingLanding = onFoot && id == trackedBeacon &&
                 (name is "Dollet" or "Timber" || ForestLanding(name).HasValue);
@@ -306,20 +311,45 @@ internal sealed class WorldReader
 
         if (vehicle == 48 && story >= 750)
         {
-            AddGardenLanding(730, "Balamb shore", BalambShore, BalambSeaApproach);
-            AddGardenLanding(731, "Trabia shore", TrabiaShore, TrabiaSeaApproach);
-            AddGardenLanding(732, "Trabia Garden landing", TrabiaGardenLanding);
-            AddGardenLanding(733, "Shumi eastern beach", ShumiEasternBeach, ShumiSeaApproach);
-            AddGardenLanding(734, "Shumi Village landing", ShumiVillageLanding);
-            AddGardenLanding(735, "Basics Forest landing", new FieldPoint(11872, -63904, -665));
-            AddGardenLanding(736, "Roaming Forest landing", new FieldPoint(51616, -63904, -813));
-            AddGardenLanding(737, "Forest of Solitude landing", new FieldPoint(14368, 23136, -452));
-            AddGardenLanding(738, "Forest of Fun landing", new FieldPoint(-21344, 69280, -448));
-            AddGardenLanding(739, "Enclosed Forest landing", new FieldPoint(45088, 70688, -200));
+            AddLanding(730, "Balamb shore", BalambShore, BalambSeaApproach);
+            AddLanding(731, "Trabia shore", TrabiaShore, TrabiaSeaApproach);
+            AddLanding(732, "Trabia Garden landing", TrabiaGardenLanding);
+            AddLanding(733, "Shumi eastern beach", ShumiEasternBeach, ShumiSeaApproach);
+            AddLanding(734, "Shumi Village landing", ShumiVillageLanding);
+            AddLanding(735, "Basics Forest landing", new FieldPoint(11872, -63904, -665));
+            AddLanding(736, "Roaming Forest landing", new FieldPoint(51616, -63904, -813));
+            AddLanding(737, "Forest of Solitude landing", new FieldPoint(14368, 23136, -452));
+            AddLanding(738, "Forest of Fun landing", new FieldPoint(-21344, 69280, -448));
+            AddLanding(739, "Enclosed Forest landing", new FieldPoint(45088, 70688, -200));
             if (story is >= 900 and < 3900)
-                AddGardenLanding(740, "Edea's House landing", EdeaHouseLanding);
+                AddLanding(740, "Edea's House landing", EdeaHouseLanding);
             if (story < 3900)
-                AddGardenLanding(741, "Timber shore", TimberShore, TimberSeaApproach);
+                AddLanding(741, "Timber shore", TimberShore, TimberSeaApproach);
+        }
+
+        // Landing sites shared with Places. The walking entrances have
+        // separate identities and remain subject to the ordinary warp checks.
+        if (vehicle == 48 && story is >= 750 and < 3900 ||
+            vehicle == 50 && story is >= 3167 and < 3900)
+        {
+            if (vehicle == 50)
+            {
+                AddLanding(732, "Trabia Garden landing", TrabiaGardenLanding);
+                AddLanding(734, "Shumi Village landing", ShumiVillageLanding);
+            }
+            AddLanding(742, "Centra Ruins landing", new FieldPoint(5760, 54144, -487));
+            AddLanding(743, "Winhill landing", new FieldPoint(-52096, 7232, -444));
+            AddLanding(744, "Deling City landing", new FieldPoint(-62208, -32000, -867));
+            AddLanding(745, "Tomb of the Unknown King landing", new FieldPoint(-43520, -36352, -310));
+            AddLanding(746, "Dollet landing", new FieldPoint(-18944, -40320, -543));
+            AddLanding(747, "Galbadia Garden Station landing", new FieldPoint(-37888, -24704, -653));
+            AddLanding(748, "Fire Cavern landing", new FieldPoint(29760, -28608, -654));
+            AddLanding(749, "Balamb Town landing", new FieldPoint(12480, -27712, -311));
+            AddLanding(750, "Timber landing", new FieldPoint(-21760, -4544, -647));
+            AddLanding(751, "Beginner's Forest landing", new FieldPoint(11776, -80384, -949));
+            AddLanding(752, "Obel Lake landing", new FieldPoint(-23296, -12736, -930));
+            AddLanding(753, "East Academy Station landing", new FieldPoint(-27072, -23872, -749));
+            AddLanding(754, "Dollet Station landing", new FieldPoint(-19648, -42112, -494));
         }
 
         for (int index = 0; onFoot && index < WalkingLandmarks.Length; index++)
@@ -358,7 +388,7 @@ internal sealed class WorldReader
         }
         if (vehicle == 50 && story is >= 3790 and < 3900 &&
             player.PlanarDistance(new FieldPoint(86016, 26624, -1200)) <= 16000 &&
-            ReadMovingDestination(91, terrain) is FieldPoint pandora)
+            ReadMovingDestination(91, terrain, story) is FieldPoint pandora)
         {
             var approach = new FieldPoint(pandora.X, pandora.Y, player.Z);
             targets.Add(new FieldTarget(720, "Lunatic Pandora", CueKind.Exit, new MeshLocation(approach, -1), 3000)
@@ -373,7 +403,7 @@ internal sealed class WorldReader
                 >= 1350 and < 1550 => (88, "White SeeD ship", 722),
                 _ => (0, null, 0)
             };
-            if (label != null && ReadMovingDestination((byte)type, terrain) is FieldPoint destination &&
+            if (label != null && ReadMovingDestination((byte)type, terrain, story) is FieldPoint destination &&
                 terrain.TryGround(destination, out FieldPoint approach, out _))
                 // The Garden can board the ship before reaching the ordinary world-map cue radius.
                 targets.Add(new FieldTarget(id, label, CueKind.Exit, new MeshLocation(approach, -1),
@@ -408,8 +438,18 @@ internal sealed class WorldReader
         };
         return true;
 
-        void AddGardenLanding(int id, string label, FieldPoint landing, FieldPoint? seaApproach = null)
+        void AddLanding(int id, string label, FieldPoint landing, FieldPoint? seaApproach = null)
         {
+            if (vehicle == 50)
+            {
+                // The Ragnarok has its own approaches at these three sites.
+                if (id is 746 or 750 or 752 || !terrain.TryGround(landing, out var groundPoint, out bool warp) ||
+                    warp || Math.Abs(landing.Z - groundPoint.Z) > 32) return;
+                var flight = new FieldPoint(landing.X, landing.Y, player.Z);
+                targets.Add(new FieldTarget(id, label, CueKind.Object, new MeshLocation(flight, -1), 96)
+                    { CuePoint = groundPoint });
+                return;
+            }
             if (!terrain.TryGardenLanding(landing, out FieldPoint shore)) return;
             // Come in from the low edge of the shore while the Garden is over water.
             FieldPoint? approach = null;
@@ -603,6 +643,20 @@ internal sealed class WorldReader
         return ground;
     }
 
+    private FieldPoint? RemoteGarden(int story, WorldTerrain terrain)
+    {
+        if (!TryReadWorldActorCount(out uint count) ||
+            !memory.Dword(GardenSlot, out uint main) || !memory.Dword(AlternateGardenSlot, out uint other) ||
+            main >= count || other >= count || main == other ||
+            !TryReadWorldActor(WorldActors + main * WorldActorSize, 64, 64, out var a, false, true) ||
+            !TryReadWorldActor(WorldActors + other * WorldActorSize, 65, 65, out var b, false, true) ||
+            !GardenTravel.ParkedPair(story, a, b) ||
+            !terrain.TryGround(a, out var ground, out _) || Math.Abs(ground.Z - a.Z) >= 200 ||
+            !memory.Dword(GardenSlot, out uint live) || live != main ||
+            !memory.Dword(AlternateGardenSlot, out uint alternate) || alternate != other) return null;
+        return ground;
+    }
+
     private bool GardenGround(out int height)
     {
         height = 0;
@@ -664,15 +718,19 @@ internal sealed class WorldReader
         }
     }
 
-    private FieldPoint? ReadMovingDestination(byte type, WorldTerrain terrain)
+    private FieldPoint? ReadMovingDestination(byte type, WorldTerrain terrain, int story)
     {
         if (!TryReadWorldActorCount(out uint count))
             return null;
         for (uint slot = 0; slot < count; slot++)
         {
             uint address = WorldActors + slot * WorldActorSize;
-            if (TryReadWorldActor(address, type, type, out FieldPoint point) &&
-                terrain.IsResident(point))
+            // The order to head for the orphanage is already public. Only
+            // the scripted Garden encounter is a long-distance objective.
+            bool encounter = type == 79 && story == 800;
+            if (TryReadWorldActor(address, type, type, out FieldPoint point,
+                requireDrawn: !encounter, allowCulled: encounter) &&
+                (encounter ? WorldPlaces.AtOrphanage(point) : terrain.IsResident(point)))
                 return point;
         }
         return null;
@@ -681,11 +739,12 @@ internal sealed class WorldReader
     private bool TryReadWorldActorCount(out uint count) =>
         memory.Dword(WorldActorCount, out count) && count <= 128;
 
-    private bool TryReadWorldActor(uint address, byte firstType, byte lastType, out FieldPoint point, bool requireDrawn = true)
+    private bool TryReadWorldActor(uint address, byte firstType, byte lastType, out FieldPoint point, bool requireDrawn = true, bool allowCulled = false)
     {
         point = default;
         if (!memory.Read(address, worldActor, worldActor.Length) || worldActor[0x10] < firstType ||
-            worldActor[0x10] > lastType || worldActor[0x13] != 1 || requireDrawn && worldActor[0x24] != 1)
+            worldActor[0x10] > lastType || worldActor[0x13] != 1 && !(allowCulled && worldActor[0x13] == 0 && worldActor[0x24] == 0) ||
+            requireDrawn && worldActor[0x24] != 1)
             return false;
         // World actor records store X, elevation and the negative world-map Y.
         point = new FieldPoint(BitConverter.ToInt32(worldActor, 0),
